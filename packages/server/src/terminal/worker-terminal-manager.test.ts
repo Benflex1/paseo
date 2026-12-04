@@ -31,6 +31,7 @@ import { tmpdir } from "node:os";
 import pino from "pino";
 import {
   createWorkerTerminalManager,
+  TerminalCreateUnconfirmedError,
   startWorkerTerminalManager,
   type DaemonTerminalManager,
 } from "./worker-terminal-manager.js";
@@ -689,6 +690,42 @@ it("captures terminal output from the worker authority", async () => {
 
   expect(capture.lines.join("\n")).toContain("hello world");
   expect(capture.totalLines).toBeGreaterThan(0);
+});
+
+it("keeps a late terminal creation discoverable under its original ID", async () => {
+  const worker = new FakeTerminalWorker();
+  const subject = createWorkerTerminalManager({ requestTimeoutMs: 5, worker });
+  manager = subject;
+  const creation = subject.createTerminal({ cwd: "/tmp", workspaceId: "ws-test" });
+  const request = worker.sentMessages.find((message) => message.type === "createTerminal");
+  if (!request?.options.id || !request.options.activityToken) {
+    throw new Error("Missing worker create request");
+  }
+  await expect(creation).rejects.toBeInstanceOf(TerminalCreateUnconfirmedError);
+  const terminalId = request.options.id;
+  worker.emitWorkerMessage({
+    type: "terminalCreated",
+    terminal: {
+      id: terminalId,
+      name: "Terminal",
+      cwd: "/tmp",
+      workspaceId: "ws-test",
+      activity: { state: "idle", changedAt: 0 },
+    },
+    state: createTerminalState(),
+  });
+
+  expect(await subject.getTerminals("/tmp", { workspaceId: "ws-test" })).toEqual([
+    expect.objectContaining({ id: terminalId }),
+  ]);
+  expect(subject.validateTerminalActivityToken(terminalId, request.options.activityToken)).toBe(
+    "valid",
+  );
+  expect(worker.sentMessages.filter((message) => message.type === "createTerminal")).toHaveLength(
+    1,
+  );
+  await subject.detach();
+  manager = null;
 });
 
 it("does not surface fire-and-forget send timeouts as unhandled rejections", async () => {

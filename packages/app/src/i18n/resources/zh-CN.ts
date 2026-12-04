@@ -743,11 +743,17 @@ export const zhCN: TranslationResources = {
         browseLocally: "本地浏览",
       },
     },
+    draft: {
+      startingAgent: "正在启动代理…",
+      startupUnconfirmed: "主机尚未确认启动。请重新连接并检查工作区后再发送。",
+    },
     terminal: {
       hostDisconnected: "Host 未连接",
       updateHost: "请更新主机以使用原生终端渲染器。",
       restoreRequiresUpdate: "更新主机以查看终端。",
       unableToSubscribe: "无法订阅 Terminal",
+      reattach: "重新连接",
+      createOutcomeUnknown: "主机未确认创建。打开新终端前，请先检查工作区的终端。",
       fileUploaded: "文件已上传",
       pasteFileFailed: "无法粘贴文件：{{reason}}",
       uploadingFile: "正在上传文件…",

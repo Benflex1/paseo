@@ -1778,6 +1778,45 @@ describe("Codex app-server provider", () => {
     }
   });
 
+  test("runtime observation never retries a rejected thread start", async () => {
+    let rejectStartup = true;
+    const appServer = createFakeCodexAppServer({
+      "thread/start": () => {
+        if (rejectStartup) throw new Error("Provider sign-in required");
+        return { thread: { id: "thread-1" } };
+      },
+    });
+    const session = await createProviderWithFakeAppServer(appServer).createSession(createConfig());
+    const threadStarts = () =>
+      appServer.requests().filter((request) => request.method === "thread/start");
+    try {
+      await expect(session.getRuntimeInfo({ initialize: false })).resolves.toMatchObject({
+        sessionId: null,
+      });
+      await expect(session.getRuntimeInfo({ initialize: false })).resolves.toMatchObject({
+        sessionId: null,
+      });
+      expect(threadStarts()).toHaveLength(0);
+      await expect(session.startTurn("initial prompt")).rejects.toThrow(
+        "Provider sign-in required",
+      );
+      await session.getRuntimeInfo({ initialize: false });
+      expect(threadStarts()).toHaveLength(1);
+      expect(
+        appServer.requests().filter((request) => request.method === "turn/start"),
+      ).toHaveLength(0);
+      rejectStartup = false;
+      await session.startTurn("initial prompt");
+      await appServer.waitForTurnStart();
+      expect(threadStarts()).toHaveLength(2);
+      expect(
+        appServer.requests().filter((request) => request.method === "turn/start"),
+      ).toHaveLength(1);
+    } finally {
+      await session.close();
+    }
+  });
+
   test("reports a new thread only after Codex announces its first turn", async () => {
     const appServer = createFakeCodexAppServer();
     const session = await createProviderWithFakeAppServer(appServer).createSession(createConfig());

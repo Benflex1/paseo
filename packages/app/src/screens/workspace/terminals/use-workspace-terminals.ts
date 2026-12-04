@@ -14,6 +14,7 @@ import {
   collectKnownTerminalIds,
   collectScriptTerminalIds,
   collectStandaloneTerminalIds,
+  isTerminalCreateUnconfirmed,
   reconcilePendingScriptTerminals,
   type ListTerminalsPayload,
   upsertCreatedTerminalPayload,
@@ -175,6 +176,13 @@ export function useWorkspaceTerminals(input: UseWorkspaceTerminalsInput) {
       }
     },
     onError: (error: unknown) => {
+      if (isTerminalCreateUnconfirmed(error)) {
+        // The worker can create a PTY even when its reply is lost. Reconcile
+        // through the existing list and subscription without issuing another create.
+        void queryClient.invalidateQueries({ queryKey });
+        onTerminalCreateFailed(t("workspace.terminal.createOutcomeUnknown"));
+        return;
+      }
       onTerminalCreateFailed(error instanceof Error ? error.message : String(error));
     },
   });

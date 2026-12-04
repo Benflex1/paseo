@@ -392,6 +392,35 @@ describe("terminal-session-controller with terminals held by a newer Paseo", () 
     };
   }
 
+  test("reports an unavailable list without publishing an empty terminal inventory", async () => {
+    const outboundMessages: SessionOutboundMessage[] = [];
+    const controller = createController({
+      terminalManager: {
+        ...incompatibleManager(),
+        getUnavailableError: () => new Error("worker reconnecting"),
+      },
+      emit: (message) => outboundMessages.push(message),
+      emitBinary: () => {},
+      hasBinaryChannel: () => true,
+      isPathWithinRoot: isSameOrDescendantPath,
+      sessionLogger: createLogger(),
+    });
+    await controller.dispatch({
+      type: "list_terminals_request",
+      requestId: "list",
+      workspaceId: "ws-1",
+    });
+    expect(outboundMessages).toEqual([
+      expect.objectContaining({
+        type: "rpc_error",
+        payload: expect.objectContaining({
+          requestId: "list",
+          code: "terminal_list_unavailable",
+        }),
+      }),
+    ]);
+  });
+
   test("reports incompatible workers to a legacy subscription without a request id", async () => {
     const outboundMessages: SessionOutboundMessage[] = [];
     const controller = createController({

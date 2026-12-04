@@ -6898,7 +6898,7 @@ export class AgentManager {
     options?: { emit?: boolean },
   ): Promise<void> {
     try {
-      const newInfo = await agent.session.getRuntimeInfo();
+      const newInfo = await agent.session.getRuntimeInfo({ initialize: false });
       const changed =
         newInfo.model !== agent.runtimeInfo?.model ||
         newInfo.thinkingOptionId !== agent.runtimeInfo?.thinkingOptionId ||

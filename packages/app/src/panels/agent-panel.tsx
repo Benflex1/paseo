@@ -1044,7 +1044,13 @@ function ChatAgentContent({
   const draft = useMemo<DraftConversation | null>(
     () =>
       target.kind === "draft"
-        ? { tabId, workspaceId, draftId: target.draftId, setup: target.setup }
+        ? {
+            tabId,
+            workspaceId,
+            draftId: target.draftId,
+            setup: target.setup,
+            workspaceCreationKey: target.workspaceCreationKey,
+          }
         : null,
     [tabId, target, workspaceId],
   );
@@ -1688,6 +1694,7 @@ function DraftComposerSection({
       tabId={draft.tabId}
       draftId={draft.draftId}
       initialSetup={draft.setup}
+      workspaceCreationKey={draft.workspaceCreationKey}
       isPaneFocused={isPaneFocused}
       editingSession={editingSession}
       onCreated={handleCreated}

@@ -17,6 +17,15 @@ describe("New tab identity", () => {
   });
 });
 
+test("preserves workspace creation recovery on a normalized draft", () => {
+  const draft = { kind: "draft", draftId: "draft-1" } as const;
+  const pending = { ...draft, workspaceCreationKey: "draft-1:creation-intent" } as const;
+
+  expect(normalizeWorkspaceTabTarget(pending)).toEqual(pending);
+  expect(workspaceTabTargetsEqual(draft, pending)).toBe(false);
+  expect(buildDeterministicWorkspaceTabId(draft)).toBe(buildDeterministicWorkspaceTabId(pending));
+});
+
 describe("provider subagent tab identity", () => {
   test("normalizes and compares the parent and provider child as one tab identity", () => {
     const target = normalizeWorkspaceTabTarget({

@@ -749,11 +749,19 @@ export const fr: TranslationResources = {
         browseLocally: "Naviguer en local",
       },
     },
+    draft: {
+      startingAgent: "Démarrage de l’agent…",
+      startupUnconfirmed:
+        "L’hôte n’a pas confirmé le démarrage. Reconnectez-vous et vérifiez cet espace de travail avant de renvoyer le message.",
+    },
     terminal: {
       hostDisconnected: "L’hôte n’est pas connecté",
       updateHost: "Mettez à jour l’hôte pour utiliser le rendu natif du terminal.",
       restoreRequiresUpdate: "Mettez à jour l’hôte pour afficher les terminaux.",
       unableToSubscribe: "Impossible de s’abonner au terminal",
+      reattach: "Reconnecter",
+      createOutcomeUnknown:
+        "L’hôte n’a pas confirmé la création. Vérifiez les terminaux de l’espace de travail avant d’en ouvrir un autre.",
       fileUploaded: "Fichier envoyé",
       pasteFileFailed: "Impossible de coller le fichier : {{reason}}",
       uploadingFile: "Envoi du fichier…",

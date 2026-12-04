@@ -742,11 +742,19 @@ export const en = {
         browseLocally: "Browse locally",
       },
     },
+    draft: {
+      startingAgent: "Starting agent…",
+      startupUnconfirmed:
+        "The host has not confirmed startup. Reconnect and check this workspace before sending again.",
+    },
     terminal: {
       hostDisconnected: "Host is not connected",
       updateHost: "Update the host to use the native terminal renderer.",
       restoreRequiresUpdate: "Update the host to view terminals.",
       unableToSubscribe: "Unable to subscribe to terminal",
+      reattach: "Reattach",
+      createOutcomeUnknown:
+        "The host did not confirm creation. Check the workspace terminals before opening another.",
       fileUploaded: "File uploaded",
       pasteFileFailed: "Failed to paste file: {{reason}}",
       uploadingFile: "Uploading file…",

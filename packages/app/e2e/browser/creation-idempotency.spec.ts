@@ -122,6 +122,25 @@ test("new workspace navigation and optimistic prompt precede agent initializatio
   await creation.expectAgentCount(1);
 });
 
+test("refreshing during workspace startup opens the original agent when ready", async ({
+  creation,
+  startup,
+  page,
+}) => {
+  const prompt = "emit 1 coalesced agent stream updates after workspace refresh.";
+  await creation.openWorkspaceForm("local");
+  await creation.submitPrompt(prompt, "Create");
+  await creation.expectAgentStillStarting();
+
+  await page.reload();
+  await expect(page.getByText("Starting agent…", { exact: true })).toBeVisible();
+  await startup.release();
+  await creation.expectPromptVisible(prompt);
+  await creation.expectAssistantReply();
+  await creation.expectOneCreatedWorkspace();
+  await creation.expectAgentCount(1);
+});
+
 for (const scenario of [
   { suffix: "", prepare: async () => {} },
   {

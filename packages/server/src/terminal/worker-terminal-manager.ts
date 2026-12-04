@@ -123,6 +123,17 @@ interface WorkerTerminalManagerOptions {
 }
 
 /** The daemon's terminal manager: its terminals live in a worker that can outlive it. */
+export class TerminalCreateUnconfirmedError extends Error {
+  constructor(
+    readonly terminalId: string,
+    cause: Error,
+  ) {
+    super("The terminal worker did not confirm creation", { cause });
+  }
+}
+
+class WorkerReplyLostError extends Error {}
+
 export interface DaemonTerminalManager extends TerminalManager {
   /** Registers every terminal the connected worker already runs. Resolves with their count. */
   adoptTerminals(): Promise<number>;
@@ -645,7 +656,7 @@ export function createWorkerTerminalManager(
     connection.on("close", () => {
       if (worker !== connection) return;
       workerDisconnected = true;
-      rejectPendingRequests(new Error("Terminal worker connection closed"));
+      rejectPendingRequests(new WorkerReplyLostError("Terminal worker connection closed"));
       const reconnect = managerOptions.reconnect;
       if (!detached && reconnect) {
         reconnecting = (async () => {
@@ -703,7 +714,7 @@ export function createWorkerTerminalManager(
     const request = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         pendingRequests.delete(requestId);
-        reject(new Error(`Terminal worker request timed out: ${input.type}`));
+        reject(new WorkerReplyLostError(`Terminal worker request timed out: ${input.type}`));
       }, requestTimeoutMs);
       pendingRequests.set(requestId, { resolve, reject, timeout });
       connection.send(message, (error) => {
@@ -740,6 +751,8 @@ export function createWorkerTerminalManager(
     for (const terminalId of Array.from(recordsById.keys())) {
       removeRecord(terminalId);
     }
+    // Unconfirmed creations can leave a token without a record.
+    terminalActivityTokenById.clear();
   }
 
   function disconnectWorker(): Promise<void> {
@@ -857,10 +870,20 @@ export function createWorkerTerminalManager(
           },
         });
         if (!creation.session) {
-          throw new Error("Terminal worker completed creation without a terminalCreated event");
+          throw new WorkerReplyLostError(
+            "Terminal worker completed creation without a terminalCreated event",
+          );
         }
         return creation.session;
       } catch (error) {
+        if (error instanceof WorkerReplyLostError) {
+          // A terminalCreated event is sufficient confirmation. A later event still
+          // enters the registry and is published through the workspace subscription.
+          // Keep the activity token: the shell already received it, and a late terminal
+          // must still accept its activity reports.
+          if (creation.session) return creation.session;
+          throw new TerminalCreateUnconfirmedError(terminalId, error);
+        }
         terminalActivityTokenById.delete(terminalId);
         throw error;
       } finally {

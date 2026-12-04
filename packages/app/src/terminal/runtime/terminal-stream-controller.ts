@@ -17,6 +17,7 @@ export interface TerminalStreamControllerStatus {
   terminalId: string | null;
   isAttaching: boolean;
   error: string | null;
+  canRetry?: boolean;
 }
 
 export interface TerminalStreamControllerOptions {
@@ -38,6 +39,7 @@ export class TerminalStreamController {
   private subscription: ReturnType<DaemonClient["observeTerminal"]> | null = null;
   private terminalId: string | null = null;
   private disposed = false;
+  private canRetry = false;
 
   constructor(private readonly options: TerminalStreamControllerOptions) {}
 
@@ -60,6 +62,7 @@ export class TerminalStreamController {
     }
     const nextTerminalId = input.terminalId;
     this.terminalId = nextTerminalId;
+    this.canRetry = false;
     void this.subscription?.release().catch(console.error);
     this.subscription = null;
     if (!nextTerminalId) {
@@ -68,22 +71,19 @@ export class TerminalStreamController {
     }
     this.options.onStatusChange?.({ terminalId: nextTerminalId, isAttaching: true, error: null });
     let subscription: ReturnType<DaemonClient["observeTerminal"]>;
+    let preferredSize: TerminalStreamControllerSize | null;
     try {
       const restore = this.options.getRestoreOptions?.();
-      const preferredSize = restore?.size ?? this.options.getPreferredSize();
-      if (preferredSize)
-        this.options.client.sendTerminalInput(nextTerminalId, {
-          type: "resize",
-          ...preferredSize,
-          intent: "claim",
-        });
+      preferredSize = restore?.size ?? this.options.getPreferredSize();
       subscription = this.options.client.observeTerminal(
         nextTerminalId,
-        this.receive,
+        (event) => {
+          if (this.subscription === subscription) this.receive(event);
+        },
         restore ? { restore } : undefined,
       );
     } catch (error) {
-      this.failAttach(nextTerminalId, error);
+      this.failAttach(nextTerminalId, error, false);
       return;
     }
     this.subscription = subscription;
@@ -102,13 +102,15 @@ export class TerminalStreamController {
           return;
         }
         if (payload.error) {
-          this.terminalId = null;
-          this.options.onStatusChange?.({
-            terminalId: nextTerminalId,
-            isAttaching: false,
-            error: payload.error,
-          });
+          this.failAttach(nextTerminalId, new Error(payload.error));
           return;
+        }
+        if (preferredSize) {
+          this.options.client.sendTerminalInput(nextTerminalId, {
+            type: "resize",
+            ...preferredSize,
+            intent: "claim",
+          });
         }
         this.options.onStatusChange?.({
           terminalId: nextTerminalId,
@@ -125,13 +127,21 @@ export class TerminalStreamController {
       });
   }
 
-  private failAttach(terminalId: string, error: unknown): void {
+  retry(): void {
+    if (!this.canRetry || !this.terminalId) return;
+    const terminalId = this.terminalId;
     this.terminalId = null;
+    this.setTerminal({ terminalId });
+  }
+
+  private failAttach(terminalId: string, error: unknown, canRetry = true): void {
+    this.canRetry = canRetry;
     void this.subscription?.release().catch(console.error);
     this.subscription = null;
     this.options.onStatusChange?.({
       terminalId,
       isAttaching: false,
+      ...(canRetry ? { canRetry } : {}),
       error:
         error instanceof Error ? error.message : i18n.t("workspace.terminal.unableToSubscribe"),
     });
@@ -142,6 +152,7 @@ export class TerminalStreamController {
       return;
     }
     this.options.onExit?.(input.terminalId);
+    this.canRetry = false;
     this.terminalId = null;
     void this.subscription?.release().catch(console.error);
     this.subscription = null;
@@ -157,6 +168,7 @@ export class TerminalStreamController {
       return;
     }
     this.disposed = true;
+    this.canRetry = false;
     this.terminalId = null;
     void this.subscription?.release().catch(console.error);
     this.subscription = null;

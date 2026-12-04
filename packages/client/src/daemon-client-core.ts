@@ -3856,11 +3856,7 @@ export class DaemonClientCore {
             timeout: 0,
           }),
     observe: (kind, idempotencyKey, next, error) => {
-      const observation = this.observe("creation.subscribe.response", {
-        type: "creation.subscribe.request",
-        kind,
-        idempotencyKey,
-      });
+      const observation = this.observeCreation(kind, idempotencyKey);
       observation.subscribe({
         snapshot: (result) => next(result.snapshot),
         update: (message) => {
@@ -3876,6 +3872,14 @@ export class DaemonClientCore {
     legacyAgent: (input) => this.createLegacyAgent(input),
     legacyWorkspace: (input) => this.createLegacyWorkspace(input, input.requestId),
   });
+
+  observeCreation(kind: "workspace" | "agent", idempotencyKey: string) {
+    return this.observe("creation.subscribe.response", {
+      type: "creation.subscribe.request",
+      kind,
+      idempotencyKey,
+    });
+  }
 
   // Entity metadata is gated once at the transport boundary.
   private requireEntityMetadata(): void {

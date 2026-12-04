@@ -744,11 +744,19 @@ export const ko: TranslationResources = {
         browseLocally: "로컬로 탐색",
       },
     },
+    draft: {
+      startingAgent: "에이전트 시작 중…",
+      startupUnconfirmed:
+        "호스트가 시작을 확인하지 못했습니다. 다시 연결하고 작업 공간을 확인한 후 다시 보내세요.",
+    },
     terminal: {
       hostDisconnected: "호스트가 연결되어 있지 않습니다",
       updateHost: "기본 터미널 렌더러를 사용하도록 호스트를 업데이트합니다.",
       restoreRequiresUpdate: "터미널을 보려면 호스트를 업데이트하세요.",
       unableToSubscribe: "터미널을 구독할 수 없습니다",
+      reattach: "다시 연결",
+      createOutcomeUnknown:
+        "호스트가 생성 여부를 확인하지 못했습니다. 새로 열기 전에 작업 공간의 터미널을 확인하세요.",
       fileUploaded: "파일을 업로드했습니다",
       pasteFileFailed: "파일을 붙여넣지 못했습니다: {{reason}}",
       uploadingFile: "파일 업로드 중…",

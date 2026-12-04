@@ -748,11 +748,19 @@ export const ptBR: TranslationResources = {
         browseLocally: "Navegar localmente",
       },
     },
+    draft: {
+      startingAgent: "Iniciando agente…",
+      startupUnconfirmed:
+        "O host não confirmou a inicialização. Reconecte e verifique o espaço de trabalho antes de enviar novamente.",
+    },
     terminal: {
       hostDisconnected: "Host não está conectado",
       updateHost: "Atualize o host para usar o renderizador de terminal nativo.",
       restoreRequiresUpdate: "Atualize o host para visualizar os terminais.",
       unableToSubscribe: "Não foi possível assinar o terminal",
+      reattach: "Reconectar",
+      createOutcomeUnknown:
+        "O host não confirmou a criação. Verifique os terminais do espaço de trabalho antes de abrir outro.",
       fileUploaded: "Arquivo enviado",
       pasteFileFailed: "Falha ao colar o arquivo: {{reason}}",
       uploadingFile: "Enviando arquivo…",

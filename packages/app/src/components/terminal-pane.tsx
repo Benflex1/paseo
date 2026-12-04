@@ -1,6 +1,7 @@
 import { TerminalFind, type TerminalPaneFindHandle } from "@/terminal/find";
 import type { TerminalFindResult } from "@/terminal/runtime/terminal-emulator-runtime";
 import type { TerminalCharacterWidths } from "@/terminal/character-widths";
+import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -354,6 +355,7 @@ export function TerminalPane({
   const streamControllerRef = useRef<TerminalStreamController | null>(null);
   const [isAttaching, setIsAttaching] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [canRetryStream, setCanRetryStream] = useState(false);
   const [rendererReadyStreamKey, setRendererReadyStreamKey] = useState<string | null>(null);
   const [modifiers, setModifiers] = useState<ModifierState>(EMPTY_MODIFIERS);
   const [hasSelection, setHasSelection] = useState(false);
@@ -643,6 +645,11 @@ export function TerminalPane({
   const handleStreamControllerStatus = useCallback((status: TerminalStreamControllerStatus) => {
     setIsAttaching(status.isAttaching);
     setStreamError(status.error);
+    setCanRetryStream(status.canRetry === true);
+  }, []);
+
+  const retryStream = useCallback(() => {
+    streamControllerRef.current?.retry();
   }, []);
 
   const getPreferredStreamSize = useStableEvent(() => {
@@ -691,6 +698,7 @@ export function TerminalPane({
     streamControllerRef.current = null;
     setIsAttaching(false);
     setStreamError(null);
+    setCanRetryStream(false);
 
     if (!client || !isConnected) {
       return;
@@ -1324,6 +1332,11 @@ export function TerminalPane({
           <Text style={styles.statusError} numberOfLines={2}>
             {streamError}
           </Text>
+          {canRetryStream ? (
+            <Button size="sm" onPress={retryStream}>
+              {t("workspace.terminal.reattach")}
+            </Button>
+          ) : null}
         </View>
       ) : null}
 
@@ -1378,6 +1391,9 @@ const styles = StyleSheet.create((theme) => ({
     zIndex: 2,
   },
   errorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
     paddingHorizontal: theme.spacing[3],
     paddingVertical: theme.spacing[1],
     borderTopWidth: 1,
@@ -1385,6 +1401,7 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface1,
   },
   statusError: {
+    flex: 1,
     color: theme.colors.destructive,
     fontSize: theme.fontSize.sm,
   },

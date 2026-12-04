@@ -749,11 +749,19 @@ export const ja: TranslationResources = {
         browseLocally: "ローカルで閲覧",
       },
     },
+    draft: {
+      startingAgent: "エージェントを起動中…",
+      startupUnconfirmed:
+        "ホストが起動を確認していません。再接続してワークスペースの状態を確認してから再送信してください。",
+    },
     terminal: {
       hostDisconnected: "ホストが接続されていません",
       updateHost: "ネイティブターミナルを使用するにはホストを更新してください。",
       restoreRequiresUpdate: "ターミナルを表示するにはホストを更新してください。",
       unableToSubscribe: "ターミナルに接続できません",
+      reattach: "再接続",
+      createOutcomeUnknown:
+        "ホストが作成を確認できませんでした。新しく開く前に、ワークスペースのターミナルを確認してください。",
       fileUploaded: "ファイルをアップロードしました",
       pasteFileFailed: "ファイルを貼り付けられませんでした: {{reason}}",
       uploadingFile: "ファイルをアップロード中…",
