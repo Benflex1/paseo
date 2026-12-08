@@ -673,11 +673,13 @@ export function WorkspaceDraftComposer({
           </View>
         </View>
       ) : null}
-      {starting ? (
-        <Text accessibilityLiveRegion="polite" style={styles.startupStatus}>
-          {t("workspace.draft.startingAgent")}
-        </Text>
-      ) : null}
+      <View style={styles.startupStatusOverlay} pointerEvents="none">
+        {starting ? (
+          <Text accessibilityLiveRegion="polite" style={styles.startupStatus}>
+            {t("workspace.draft.startingAgent")}
+          </Text>
+        ) : null}
+      </View>
       <Composer
         agentId={tabId}
         serverId={serverId}
@@ -719,10 +721,19 @@ const animatedStaticStyles = RNStyleSheet.create({
 });
 
 const styles = StyleSheet.create((theme) => ({
+  // Painted above the composer without taking layout, so showing the startup
+  // status cannot reflow the timeline or resize the draft composer.
+  startupStatusOverlay: {
+    position: "absolute",
+    bottom: "100%",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    backgroundColor: theme.colors.background,
+  },
   startupStatus: {
     width: "100%",
     maxWidth: theme.contentMaxWidth,
-    alignSelf: "center",
     color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.sm,
     paddingHorizontal: theme.spacing[4],
