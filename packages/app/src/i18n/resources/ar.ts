@@ -753,11 +753,20 @@ export const ar: TranslationResources = {
         browseLocally: "التصفح محلياً",
       },
     },
+    draft: {
+      startingAgent: "جارٍ بدء تشغيل الوكيل…",
+      startupUnconfirmed:
+        "لم يؤكد المضيف بدء التشغيل. أعد الاتصال وتحقّق من مساحة العمل قبل الإرسال مجددًا.",
+    },
     terminal: {
       hostDisconnected: "Host غير متصل",
       updateHost: "حدّث المضيف لاستخدام عارض الطرفية الأصلي.",
       restoreRequiresUpdate: "حدّث المضيف لعرض الطرفيات.",
       unableToSubscribe: "غير قادر على الاشتراك في المحطة",
+      rendererUnavailable: "تعذّر بدء عرض الطرفية. أعد المحاولة للاتصال بهذه الطرفية.",
+      reattach: "إعادة الاتصال",
+      createOutcomeUnknown:
+        "لم يؤكد المضيف إنشاء الطرفية. تحقّق من طرفيات مساحة العمل قبل فتح طرفية أخرى.",
       fileUploaded: "تم رفع الملف",
       pasteFileFailed: "تعذر لصق الملف: {{reason}}",
       uploadingFile: "جارٍ رفع الملف…",

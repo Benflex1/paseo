@@ -5260,13 +5260,11 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
-  async getRuntimeInfo(): Promise<AgentRuntimeInfo> {
+  async getRuntimeInfo(options?: { initialize?: boolean }): Promise<AgentRuntimeInfo> {
     if (this.cachedRuntimeInfo) return { ...this.cachedRuntimeInfo };
-    if (this.connectionState === "disconnected") {
-      await this.connect();
-    }
-    if (!this.currentThreadId) {
-      await this.ensureThread();
+    if (options?.initialize !== false) {
+      if (this.connectionState === "disconnected") await this.connect();
+      if (!this.currentThreadId) await this.ensureThread();
     }
     const info: AgentRuntimeInfo = {
       provider: CODEX_PROVIDER,
@@ -5278,7 +5276,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         ? { collaborationMode: this.resolvedCollaborationMode.name }
         : undefined,
     };
-    this.cachedRuntimeInfo = info;
+    if (this.currentThreadId) this.cachedRuntimeInfo = info;
     return { ...info };
   }
 

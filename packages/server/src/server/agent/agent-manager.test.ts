@@ -11293,8 +11293,8 @@ test("streamAgent clears pending run when startTurn fails before a turn id exist
 
 test("canceling a pending Codex start settles as canceled without accepting its prompt", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-codex-cold-cancel-"));
-  const threadLoaded = deferred<{ data: string[] }>();
-  const appServer = createFakeCodexAppServer({ "thread/loaded/list": () => threadLoaded.promise });
+  const threadStarted = deferred<{ thread: { id: string } }>();
+  const appServer = createFakeCodexAppServer({ "thread/start": () => threadStarted.promise });
   class ColdStartClient extends TestAgentClient {
     override async createSession(config: AgentSessionConfig): Promise<AgentSession> {
       return new CodexAppServerAgentSession(config, null, logger, async () => appServer.child);
@@ -11324,13 +11324,13 @@ test("canceling a pending Codex start settles as canceled without accepting its 
       ),
     );
     void firstRun.catch(() => undefined);
-    await appServer.waitForRequest("thread/loaded/list");
+    await appServer.waitForRequest("thread/start");
     const senderRejection = expect(senderStart.started).rejects.toThrow(
       "its prompt was not delivered",
     );
     const cancel = manager.cancelAgentRun(agent.id);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    threadLoaded.resolve({ data: ["thread-1"] });
+    threadStarted.resolve({ thread: { id: "thread-1" } });
     await expect(cancel).resolves.toEqual({ status: "settled" });
     await expect(firstRun).resolves.toBeUndefined();
     await senderRejection;
@@ -11355,7 +11355,7 @@ test("canceling a pending Codex start settles as canceled without accepting its 
     await expect(nextRun).resolves.toMatchObject({ canceled: false });
     appServer.assertNoErrors();
   } finally {
-    threadLoaded.resolve({ data: ["thread-1"] });
+    threadStarted.resolve({ thread: { id: "thread-1" } });
     manager.prepareForShutdown();
     await Promise.all(manager.listAgents().map((agent) => manager.closeAgent(agent.id)));
     await manager.flushForShutdown();
@@ -11365,15 +11365,13 @@ test("canceling a pending Codex start settles as canceled without accepting its 
 
 test("stopping a Codex replacement of a stalled start clears replacement activity", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-codex-replacement-cancel-"));
-  const firstLoaded = deferred<{ data: string[] }>();
+  const firstThreadStarted = deferred<{ thread: { id: string } }>();
   const firstInterruptRequested = deferred<void>();
   const replacementLoaded = deferred<{ data: string[] }>();
   const replacementEntered = deferred<void>();
-  let loadCount = 0;
   const appServer = createFakeCodexAppServer({
+    "thread/start": () => firstThreadStarted.promise,
     "thread/loaded/list": () => {
-      loadCount += 1;
-      if (loadCount === 1) return firstLoaded.promise;
       replacementEntered.resolve();
       return replacementLoaded.promise;
     },
@@ -11401,10 +11399,10 @@ test("stopping a Codex replacement of a stalled start clears replacement activit
       workspaceId: undefined,
     });
     const firstRun = drainAsyncGenerator(manager.streamAgent(agent.id, "Original prompt"));
-    await appServer.waitForRequest("thread/loaded/list");
+    await appServer.waitForRequest("thread/start");
     const replacement = manager.replaceAgentRun(agent.id, "Replacement prompt");
     await firstInterruptRequested.promise;
-    firstLoaded.resolve({ data: ["thread-1"] });
+    firstThreadStarted.resolve({ thread: { id: "thread-1" } });
     const replacementStream = await replacement;
     await expect(firstRun).resolves.toBeUndefined();
     expect(manager.getAgent(agent.id)?.lifecycle).toBe("running");
@@ -11423,7 +11421,7 @@ test("stopping a Codex replacement of a stalled start clears replacement activit
     expect(appServer.requests().some((request) => request.method === "turn/start")).toBe(false);
     appServer.assertNoErrors();
   } finally {
-    firstLoaded.resolve({ data: ["thread-1"] });
+    firstThreadStarted.resolve({ thread: { id: "thread-1" } });
     replacementLoaded.resolve({ data: ["thread-1"] });
     manager.prepareForShutdown();
     await Promise.all(manager.listAgents().map((agent) => manager.closeAgent(agent.id)));
@@ -11434,14 +11432,10 @@ test("stopping a Codex replacement of a stalled start clears replacement activit
 
 test("a stalled Codex start canceled by its replacement rejects its sender's start wait", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-codex-replaced-start-wait-"));
-  const firstLoaded = deferred<{ data: string[] }>();
+  const firstThreadStarted = deferred<{ thread: { id: string } }>();
   const firstInterruptRequested = deferred<void>();
-  let loadCount = 0;
   const appServer = createFakeCodexAppServer({
-    "thread/loaded/list": () => {
-      loadCount += 1;
-      return loadCount === 1 ? firstLoaded.promise : { data: ["thread-1"] };
-    },
+    "thread/start": () => firstThreadStarted.promise,
   });
   class ColdStartSession extends CodexAppServerAgentSession {
     override async interrupt(): Promise<void> {
@@ -11470,11 +11464,11 @@ test("a stalled Codex start canceled by its replacement rejects its sender's sta
     const firstRun = drainAsyncGenerator(
       manager.streamAgent(agent.id, "First prompt", undefined, firstStart),
     );
-    await appServer.waitForRequest("thread/loaded/list");
+    await appServer.waitForRequest("thread/start");
     const firstWait = firstStart.started;
     const replacement = manager.replaceAgentRun(agent.id, "Second prompt", undefined, secondStart);
     await firstInterruptRequested.promise;
-    firstLoaded.resolve({ data: ["thread-1"] });
+    firstThreadStarted.resolve({ thread: { id: "thread-1" } });
     const replacementStream = await replacement;
     await expect(firstRun).resolves.toBeUndefined();
 
@@ -11495,7 +11489,7 @@ test("a stalled Codex start canceled by its replacement rejects its sender's sta
     ]);
     appServer.assertNoErrors();
   } finally {
-    firstLoaded.resolve({ data: ["thread-1"] });
+    firstThreadStarted.resolve({ thread: { id: "thread-1" } });
     manager.prepareForShutdown();
     await Promise.all(manager.listAgents().map((agent) => manager.closeAgent(agent.id)));
     await manager.flushForShutdown();

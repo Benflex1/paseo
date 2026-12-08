@@ -6938,7 +6938,7 @@ export class AgentManager {
     // A history reader has no new runtime settings to replace the saved snapshot.
     if (this.historySessions.has(agent.session) && agent.runtimeInfo) return;
     try {
-      const newInfo = await agent.session.getRuntimeInfo();
+      const newInfo = await agent.session.getRuntimeInfo({ initialize: false });
       const changed =
         newInfo.model !== agent.runtimeInfo?.model ||
         newInfo.thinkingOptionId !== agent.runtimeInfo?.thinkingOptionId ||

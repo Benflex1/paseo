@@ -1,3 +1,4 @@
+import { DaemonConnectionError, DaemonRpcError } from "@getpaseo/client/internal/daemon-client";
 import type { CreateTerminalResponse, ListTerminalsResponse } from "@getpaseo/protocol/messages";
 import { upsertTerminalListEntry } from "@/utils/terminal-list";
 
@@ -22,6 +23,14 @@ export function buildTerminalsQueryKey(
     workspaceDirectory,
     workspaceId ?? null,
   ] as const;
+}
+
+export function isTerminalCreateUnconfirmed(error: unknown): boolean {
+  return (
+    (error instanceof DaemonConnectionError &&
+      (error.outcome === "unknown" || error.code === "DAEMON_REQUEST_TIMEOUT")) ||
+    (error instanceof DaemonRpcError && error.code === "terminal_create_unconfirmed")
+  );
 }
 
 export function canCreateWorkspaceTerminal(input: {

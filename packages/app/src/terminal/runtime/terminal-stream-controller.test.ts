@@ -173,6 +173,7 @@ describe("terminal-stream-controller", () => {
       terminalId: "term-1",
       isAttaching: false,
       error: "network disconnected",
+      canRetry: true,
     });
   });
 
@@ -183,6 +184,7 @@ describe("terminal-stream-controller", () => {
     harness.controller.setTerminal({ terminalId: "term-1" });
     await flushAsyncWork();
     harness.controller.handleTerminalExit({ terminalId: "term-1" });
+    harness.controller.retry();
     await flushAsyncWork();
 
     expect(harness.client.subscribeCalls).toEqual([{ terminalId: "term-1" }]);
@@ -273,16 +275,32 @@ it("reports observation failure without declaring the PTY exited, then allows re
     terminalId: "term-1",
     isAttaching: false,
     error: "Snapshot read failed",
+    canRetry: true,
   });
   expect(h.exits).toEqual([]);
   expect(h.client.unsubscribeCalls).toEqual(["term-1"]);
   h.client.nextSubscribeResults.push({ terminalId: "term-1", error: null });
-  h.controller.setTerminal({ terminalId: "term-1" });
+  h.controller.retry();
   await flushAsyncWork();
   h.client.emit({ terminalId: "term-1", type: "output", data: terminalOutput("STILL ALIVE") });
   expect(h.outputs).toHaveLength(1);
   expect(h.statuses.at(-1)?.error).toBe(null);
   h.controller.dispose();
+});
+
+it("does not send a size claim for a missing terminal and retries only the selected ID", async () => {
+  const h = createHarness();
+  h.client.nextSubscribeResults.push({ terminalId: "missing", error: "Terminal not found" });
+  h.controller.setTerminal({ terminalId: "missing" });
+  await flushAsyncWork();
+  expect(h.client.resizeCalls).toEqual([]);
+  expect(h.statuses.at(-1)).toMatchObject({ error: "Terminal not found", canRetry: true });
+
+  h.client.nextSubscribeResults.push({ terminalId: "missing", error: null });
+  h.controller.retry();
+  await flushAsyncWork();
+  expect(h.client.subscribeCalls).toEqual([{ terminalId: "missing" }, { terminalId: "missing" }]);
+  expect(h.client.resizeCalls).toHaveLength(1);
 });
 
 it("does not resize or attach on a JSON-era host and reports the required update", () => {

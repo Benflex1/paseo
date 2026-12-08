@@ -1,7 +1,7 @@
 import type { ComposerOptionControls } from "@/agent-controls/option-controls";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
-import { Keyboard, StyleSheet as RNStyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet as RNStyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import { CHAT_COLUMN_RAIL_DATASET } from "@/chat-rail";
@@ -30,7 +30,7 @@ import {
   validateDraftSubmission,
 } from "@/composer/draft/workspace-tab-core";
 import { DRAFT_CAPABILITIES } from "@/composer/draft/timeline";
-import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
+import type { AgentSnapshotPayload, CreationSnapshot } from "@getpaseo/protocol/messages";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AttachmentMetadata, WorkspaceComposerAttachment } from "@/attachments/types";
 import {
@@ -287,6 +287,7 @@ interface WorkspaceDraftComposerProps {
   tabId: string;
   draftId: string;
   initialSetup?: WorkspaceDraftTabSetup;
+  workspaceCreationKey?: string;
   isPaneFocused: boolean;
   editingSession: ComposerEditingSession;
   onCreated: (snapshot: AgentSnapshotPayload) => void;
@@ -303,6 +304,83 @@ function resolveImportPillPress(
   return onOpenImportSheet ?? null;
 }
 
+function useWorkspaceCreationRecovery({
+  creationKey,
+  client,
+  isConnected,
+  draftId,
+  workspaceId,
+  serverId,
+  onRecovered,
+}: {
+  creationKey: string | undefined;
+  client: DaemonClient | null;
+  isConnected: boolean;
+  draftId: string;
+  workspaceId: string;
+  serverId: string;
+  onRecovered: (agent: AgentSnapshotPayload) => void;
+}) {
+  const { t } = useTranslation();
+  // The promise used by the live handoff disappears on a full reload. Recover
+  // by observing the same daemon operation, never by resubmitting its prompt.
+  const [recovery, setRecovery] = useState<{
+    status: "waiting" | "failed" | "unknown";
+    error?: string;
+  }>({ status: "waiting" });
+  const hasLocalCreateAttempt = useCreateFlowStore((state) => {
+    const pending = state.pendingByDraftId[draftId];
+    return pending?.serverId === serverId && pending.lifecycle !== "abandoned";
+  });
+  const recoveringWorkspaceCreation = Boolean(creationKey) && !hasLocalCreateAttempt;
+  useEffect(() => {
+    if (!recoveringWorkspaceCreation || !creationKey || !client || !isConnected) return;
+    let active = true;
+    const observe = client.observeCreation("workspace", creationKey);
+    const apply = (snapshot: CreationSnapshot | null) => {
+      if (!active) return;
+      if (!snapshot || snapshot.workspaceId !== workspaceId) {
+        setRecovery({ status: "unknown" });
+        return;
+      }
+      if (snapshot.phase !== "completed" && snapshot.phase !== "failed") return;
+      if (snapshot.agent && snapshot.agent.workspaceId === workspaceId) {
+        active = false;
+        onRecovered(snapshot.agent);
+        return;
+      }
+      setRecovery({
+        status: snapshot.phase === "failed" && !snapshot.outcomeUnknown ? "failed" : "unknown",
+        error: snapshot.error ?? undefined,
+      });
+    };
+    const unsubscribe = observe.subscribe({
+      snapshot: ({ snapshot }) => apply(snapshot),
+      update: (message) => {
+        if (message.type === "workspace.create.update") apply(message.payload);
+      },
+      error: () => {
+        if (active) setRecovery({ status: "unknown" });
+      },
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      void observe.release().catch(console.error);
+    };
+  }, [client, creationKey, isConnected, onRecovered, recoveringWorkspaceCreation, workspaceId]);
+  const waitingForCreation = recoveringWorkspaceCreation && recovery.status === "waiting";
+  const recoveryError =
+    recoveringWorkspaceCreation && recovery.status !== "waiting"
+      ? (recovery.error ?? t("workspace.draft.startupUnconfirmed"))
+      : null;
+  return {
+    waitingForCreation,
+    recoveryError,
+    canSubmit: !recoveringWorkspaceCreation || recovery.status === "failed",
+  };
+}
+
 /**
  * Creates the agent from the draft's first prompt. The conversation panel shows that prompt in
  * the timeline from the create-flow store while the agent is created.
@@ -313,6 +391,7 @@ export function WorkspaceDraftComposer({
   tabId,
   draftId,
   initialSetup = undefined,
+  workspaceCreationKey,
   isPaneFocused,
   editingSession,
   onCreated,
@@ -373,6 +452,22 @@ export function WorkspaceDraftComposer({
     (state) => state.consumePending,
   );
   const autoSubmitConfig = resolveAutoSubmitConfig(pendingAutoSubmit);
+  const handleRecoveredCreation = useCallback(
+    (agent: AgentSnapshotPayload) => {
+      clearDraftInput("sent");
+      onCreated(agent);
+    },
+    [clearDraftInput, onCreated],
+  );
+  const { waitingForCreation, recoveryError, canSubmit } = useWorkspaceCreationRecovery({
+    creationKey: autoSubmitConfig == null ? workspaceCreationKey : undefined,
+    client,
+    isConnected,
+    draftId,
+    workspaceId,
+    serverId,
+    onRecovered: handleRecoveredCreation,
+  });
   const initialCreateAttempt = useMemo<DraftCreateAttempt | null>(() => {
     if (!pendingCreateAttempt) {
       return null;
@@ -431,6 +526,9 @@ export function WorkspaceDraftComposer({
       initialAttempt: initialCreateAttempt,
       allowEmptyText: allowsEmptyAutoSubmit,
       validateBeforeSubmit: ({ text, attachments }) => {
+        if (!canSubmit) {
+          return t("workspace.draft.startupUnconfirmed");
+        }
         const allowsEmptyDraftText = shouldAllowEmptyDraftText({
           allowsEmptyAutoSubmit,
           attachments,
@@ -510,8 +608,10 @@ export function WorkspaceDraftComposer({
       return;
     }
     autoSubmitKeyRef.current = submitKey;
-    replaceDraftText("");
-    setDraftAttachments([]);
+    if (!workspaceCreationKey) {
+      replaceDraftText("");
+      setDraftAttachments([]);
+    }
     const preparedAttempt =
       initialCreateAttempt?.clientMessageId === submission.clientMessageId
         ? initialCreateAttempt
@@ -542,6 +642,7 @@ export function WorkspaceDraftComposer({
     setDraftAttachments,
     replaceDraftText,
     workspaceId,
+    workspaceCreationKey,
   ]);
 
   const focusInputRef = useRef<(() => void) | null>(null);
@@ -553,14 +654,15 @@ export function WorkspaceDraftComposer({
   const handleDropdownCloseFocus = useCallback(() => {
     focusInputRef.current?.();
   }, []);
-  const importPillPress = resolveImportPillPress(onOpenImportSheet, isSubmitting);
+  const starting = isSubmitting || waitingForCreation;
+  const importPillPress = resolveImportPillPress(onOpenImportSheet, starting);
   const composerAgentControls = useMemo(
     () => ({
       ...composerState.agentControls,
       onDropdownClose: handleDropdownCloseFocus,
-      disabled: isSubmitting,
+      disabled: starting,
     }),
-    [composerState.agentControls, handleDropdownCloseFocus, isSubmitting],
+    [composerState.agentControls, handleDropdownCloseFocus, starting],
   );
   return (
     <View style={animatedStaticStyles.inputAreaWrapper} onLayout={onInputAreaLayout}>
@@ -571,13 +673,20 @@ export function WorkspaceDraftComposer({
           </View>
         </View>
       ) : null}
+      <View style={styles.startupStatusOverlay} pointerEvents="none">
+        {starting ? (
+          <Text accessibilityLiveRegion="polite" style={styles.startupStatus}>
+            {t("workspace.draft.startingAgent")}
+          </Text>
+        ) : null}
+      </View>
       <Composer
         agentId={tabId}
         serverId={serverId}
         workspaceId={workspaceId}
         isPaneFocused={isPaneFocused}
         onSubmitMessage={handleCreateFromInput}
-        isSubmitLoading={isSubmitting}
+        isSubmitLoading={starting}
         blurOnSubmit={true}
         textSource={draftInput.textSource}
         onChangeText={draftInput.editText}
@@ -590,13 +699,13 @@ export function WorkspaceDraftComposer({
         getDraftRevision={draftInput.getRevision}
         clearDraft={draftInput.clear}
         editingSession={editingSession}
-        autoFocus={shouldAutoFocusWorkspaceDraftComposer({ isPaneFocused, isSubmitting })}
+        autoFocus={shouldAutoFocusWorkspaceDraftComposer({ isPaneFocused, isSubmitting: starting })}
         autoFocusKey={String(draftInput.attachmentFocusRequestId)}
         onFocusInput={handleFocusInputCallback}
         commandDraft={composerState.commandDraft}
         agentControls={composerAgentControls}
         isCompactLayout={isCompactComposerLayout}
-        error={formErrorMessage || null}
+        error={formErrorMessage || recoveryError}
       />
     </View>
   );
@@ -612,6 +721,23 @@ const animatedStaticStyles = RNStyleSheet.create({
 });
 
 const styles = StyleSheet.create((theme) => ({
+  // Painted above the composer without taking layout, so showing the startup
+  // status cannot reflow the timeline or resize the draft composer.
+  startupStatusOverlay: {
+    position: "absolute",
+    bottom: "100%",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    backgroundColor: theme.colors.background,
+  },
+  startupStatus: {
+    width: "100%",
+    maxWidth: theme.contentMaxWidth,
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    paddingHorizontal: theme.spacing[4],
+  },
   importPillRow: {
     width: "100%",
     paddingHorizontal: theme.spacing[4],

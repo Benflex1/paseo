@@ -1564,7 +1564,7 @@ function WorkspaceScreenContent({
       buildWorkspaceTabSnapshot({
         agentVisibility: workspaceAgentVisibility,
         agentsHydrated: hasHydratedAgents && !isArchiveUndoRunning,
-        terminalsHydrated: terminalsQuery.isSuccess,
+        terminalsHydrated: isConnected && terminalsQuery.isSuccess,
         knownTerminalIds,
         standaloneTerminalIds,
         hasActivePendingTerminalCreate:
@@ -1587,6 +1587,7 @@ function WorkspaceScreenContent({
     knownTerminalIds,
     standaloneTerminalIds,
     terminalsQuery.isSuccess,
+    isConnected,
     uiTabs,
     workspaceAgentVisibility,
   ]);

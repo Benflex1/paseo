@@ -125,6 +125,58 @@ test.describe("terminal PTY size claim under lost window focus", () => {
     await harness.cleanup();
   });
 
+  test("retries a renderer that never measures without replacing the PTY", async ({ page }) => {
+    await page.addInitScript(() => {
+      const readWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth")!.get!;
+      // Keep the first emulator instance unmeasurable for its whole lifetime.
+      // The retry remounts the emulator, so the replacement element can measure
+      // normally and prove recovery did not depend on replacing the PTY.
+      const blockedElements = new WeakSet<Element>();
+      let hasBlocked = false;
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+        configurable: true,
+        get(this: HTMLElement) {
+          if (this.hasAttribute("data-terminal-scrollbar-root")) {
+            if (!hasBlocked) {
+              hasBlocked = true;
+              blockedElements.add(this);
+            }
+            if (blockedElements.has(this)) return 0;
+          }
+          return readWidth.call(this);
+        },
+      });
+    });
+
+    await page.goto(buildHostWorkspaceRoute(getServerId(), harness.workspaceId));
+    await createTerminalViaMenu(page);
+    await expect(page.getByTestId("terminal-attach-loading")).toBeVisible();
+    await expect(
+      page.getByText("The terminal display did not start.", { exact: false }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId("terminal-attach-loading")).toBeHidden();
+
+    const terminalId = exactlyOne(await listTerminalIds(harness), "terminal");
+    await harness.client.sendTerminalInput(terminalId, {
+      type: "input",
+      data: "printf 'renderer-pid:%s\\n' \"$$\"\r",
+    });
+    await expect.poll(() => captureTerminalText(harness, terminalId)).toMatch(/renderer-pid:\d+/);
+    const before = (await captureTerminalText(harness, terminalId)).match(/renderer-pid:\d+/)?.[0];
+    if (!before) throw new Error("Missing shell PID marker");
+
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await waitForTerminalMarker(page, before);
+    expect(await listTerminalIds(harness)).toEqual([terminalId]);
+    await harness.client.sendTerminalInput(terminalId, {
+      type: "input",
+      data: "printf 'retry-pid:%s\\n' \"$$\"\r",
+    });
+    await waitForTerminalMarker(page, before.replace("renderer-pid:", "retry-pid:"));
+  });
+
   test("a terminal created while the window is blurred claims its size when focus returns", async ({
     page,
   }) => {

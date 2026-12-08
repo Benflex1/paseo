@@ -204,11 +204,23 @@ export default function TerminalEmulator({
   xtermThemeRef.current = xtermTheme;
   const onRendererReadyChangeRef = useRef(onRendererReadyChange);
   onRendererReadyChangeRef.current = onRendererReadyChange;
+  const readyStreamKeyRef = useRef<string | null>(null);
+  const onResizeRef = useRef(onResize);
+  onResizeRef.current = onResize;
+  const handleMeasuredResize = useCallback<NonNullable<typeof onResize>>(
+    (size) => {
+      onResizeRef.current?.(size);
+      if (readyStreamKeyRef.current === streamKey) return;
+      readyStreamKeyRef.current = streamKey;
+      onRendererReadyChangeRef.current?.({ streamKey, isReady: true });
+    },
+    [streamKey],
+  );
   const mountCallbacksRef = useRef({
     onFindRequest,
     onFindResult,
     onInput,
-    onResize,
+    onResize: handleMeasuredResize,
     onTerminalKey,
     onPendingModifiersConsumed,
     onInputModeChange,
@@ -221,7 +233,7 @@ export default function TerminalEmulator({
     onFindRequest,
     onFindResult,
     onInput,
-    onResize,
+    onResize: handleMeasuredResize,
     onTerminalKey,
     onPendingModifiersConsumed,
     onInputModeChange,
@@ -475,10 +487,10 @@ export default function TerminalEmulator({
       fontFamily: fontFamilyRef.current,
       fontSize: fontSizeRef.current,
     });
-    onRendererReadyChangeRef.current?.({ streamKey, isReady: true });
 
     return () => {
       runtime.unmount();
+      readyStreamKeyRef.current = null;
       onRendererReadyChangeRef.current?.({ streamKey, isReady: false });
       if (runtimeRef.current === runtime) {
         runtimeRef.current = null;
@@ -492,7 +504,7 @@ export default function TerminalEmulator({
         onFindRequest,
         onFindResult,
         onInput,
-        onResize,
+        onResize: handleMeasuredResize,
         onTerminalKey,
         onPendingModifiersConsumed,
         onInputModeChange,
@@ -512,7 +524,7 @@ export default function TerminalEmulator({
     onOpenLocalFileLink,
     onPendingModifiersConsumed,
     onResolveLocalFileLink,
-    onResize,
+    handleMeasuredResize,
     onTerminalKey,
   ]);
 

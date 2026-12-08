@@ -53,7 +53,13 @@ import {
 } from "@/stores/navigation-active-workspace-store";
 import { normalizeWorkspaceDescriptor, type WorkspaceDescriptor } from "@/stores/session-store";
 import { useWorkspace } from "@/stores/session-store-hooks";
-import { buildNewWorkspaceDraftKey, generateDraftId } from "@/stores/draft-keys";
+import {
+  buildDraftStoreKey,
+  buildNewWorkspaceDraftKey,
+  generateDraftId,
+} from "@/stores/draft-keys";
+import { useDraftStore } from "@/stores/draft-store";
+import { composerWorkspaceAttachment } from "@/composer/attachments/workspace";
 import { useOpenAddProject } from "@/hooks/use-open-add-project";
 import { isActiveCreateFlowForDraft, useCreateFlowStore } from "@/stores/create-flow-store";
 import {
@@ -131,6 +137,7 @@ import { ImportSessionButton } from "./new-workspace/import-session-button";
 import { useImportSession } from "@/hooks/use-import-session";
 import {
   buildTerminalsQueryKey,
+  isTerminalCreateUnconfirmed,
   type ListTerminalsPayload,
   upsertCreatedTerminalPayload,
 } from "./workspace/terminals/state";
@@ -293,6 +300,7 @@ type SubmitOutcome = "navigated" | "background";
 
 interface SubmitDraftInput {
   clearConsumedDraft: () => void;
+  workspaceCreationKey?: string;
   agentCreation?: {
     result: Promise<AgentSnapshotPayload>;
   };
@@ -579,6 +587,7 @@ async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<Su
           draftId: input.draftId,
           initialSetup,
           workspaceId: workspace.id,
+          workspaceCreationKey: snapshot.agentId ? snapshot.idempotencyKey : undefined,
           workspaceDirectory: workspace.workspaceDirectory,
           text,
           attachments,
@@ -725,12 +734,27 @@ function submitWorkspaceDraft(input: SubmitDraftInput): SubmitOutcome {
     allowEmptyText: true,
     agentCreation: input.agentCreation,
   });
+  if (input.workspaceCreationKey) {
+    // The creation journal owns delivery. Keep a recoverable draft copy until the
+    // registered agent replaces this tab, including across a browser refresh.
+    useDraftStore.getState().saveDraftInput({
+      draftKey: buildDraftStoreKey({ serverId, agentId: draftId, draftId }),
+      draft: { text, attachments: composerWorkspaceAttachment.userAttachmentsOnly(attachments) },
+    });
+  }
   handOffDraftMetadata({ serverId, draftId, metadata: composerState.metadata });
   clearDraft("sent");
   navigateToWorkspace({
     serverId,
     workspaceId,
-    target: submission.target,
+    target: input.workspaceCreationKey
+      ? {
+          kind: "draft",
+          draftId,
+          setup: initialSetup ?? undefined,
+          workspaceCreationKey: input.workspaceCreationKey,
+        }
+      : submission.target,
   });
   return "navigated";
 }
@@ -1486,29 +1510,37 @@ export function NewWorkspaceScreen({
         ensureWorkspace: async (request) => (await ensureWorkspace(request)).workspace,
         createTerminal: async (input) => {
           const connectedClient = withConnectedClient();
-          const createdTerminal = await connectedClient.createTerminal(
+          const queryKey = buildTerminalsQueryKey(
+            selectedServerId,
             input.workspaceDirectory,
-            input.name,
-            undefined,
-            {
+            input.workspaceId,
+          );
+          const createdTerminal = await connectedClient
+            .createTerminal(input.workspaceDirectory, input.name, undefined, {
               command: input.command,
               args: input.args,
               workspaceId: input.workspaceId,
               defaultColors: getActiveTerminalDefaultColors(),
-            },
-          );
+            })
+            .catch((error: unknown) => {
+              if (!isTerminalCreateUnconfirmed(error)) throw error;
+              void queryClient.invalidateQueries({ queryKey });
+              if (isStillOnCreateScreen()) {
+                leaveFullscreen();
+                navigateToWorkspace({ serverId: selectedServerId, workspaceId: input.workspaceId });
+              }
+              throw error;
+            });
           const terminal = createdTerminal.terminal;
           if (!terminal) {
             throw new Error(createdTerminal.error ?? t("newWorkspace.errors.createWorktreeFailed"));
           }
-          queryClient.setQueryData<ListTerminalsPayload>(
-            buildTerminalsQueryKey(selectedServerId, input.workspaceDirectory, input.workspaceId),
-            (current) =>
-              upsertCreatedTerminalPayload({
-                current,
-                terminal,
-                workspaceDirectory: input.workspaceDirectory,
-              }),
+          queryClient.setQueryData<ListTerminalsPayload>(queryKey, (current) =>
+            upsertCreatedTerminalPayload({
+              current,
+              terminal,
+              workspaceDirectory: input.workspaceDirectory,
+            }),
           );
           return { terminalId: terminal.id };
         },
@@ -1532,10 +1564,13 @@ export function NewWorkspaceScreen({
         setPendingAction(null);
       }
     } catch (error) {
-      const message = toErrorMessage(error);
+      const unconfirmed = isTerminalCreateUnconfirmed(error);
+      const message = unconfirmed
+        ? t("workspace.terminal.createOutcomeUnknown")
+        : toErrorMessage(error);
       setPendingAction(null);
       setErrorMessage(message);
-      if (!isStillOnCreateScreen()) {
+      if (unconfirmed || !isStillOnCreateScreen()) {
         toast.error(message);
       }
     }

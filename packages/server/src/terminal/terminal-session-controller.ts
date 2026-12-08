@@ -41,6 +41,7 @@ import {
   applyTerminalPalette,
   claimInitialTerminalPaletteOwner,
 } from "./terminal-palette-ownership.js";
+import { TerminalCreateUnconfirmedError } from "./worker-terminal-manager.js";
 import { TerminalWorkerIncompatibleError } from "./terminal-worker-pool.js";
 import { terminalSubscriptionKey } from "@getpaseo/protocol/terminal-subscription-key";
 
@@ -433,21 +434,8 @@ export class TerminalSessionController {
   }
 
   private async handleListTerminalsRequest(msg: ListTerminalsRequest): Promise<void> {
-    if (!this.terminalManager) {
-      this.emit({
-        type: "list_terminals_response",
-        payload: {
-          ...(msg.cwd ? { cwd: msg.cwd } : {}),
-          terminals: [],
-          requestId: msg.requestId,
-        },
-      });
-      return;
-    }
-
     try {
-      const unavailable = this.terminalManager.getUnavailableError?.();
-      if (unavailable) throw unavailable;
+      if (!this.terminalManager) throw new Error("Terminal manager not available");
       let terminals: TerminalSession[];
       if (msg.workspaceId !== undefined) {
         terminals = (await this.getAllTerminalSessions()).filter(
@@ -469,17 +457,21 @@ export class TerminalSessionController {
         },
       });
     } catch (error) {
-      this.sessionLogger.error({ err: error, cwd: msg.cwd }, "Failed to list terminals");
+      this.sessionLogger.warn(
+        { err: error, requestId: msg.requestId, workspaceId: msg.workspaceId },
+        "Failed to list terminals",
+      );
       if (error instanceof TerminalWorkerIncompatibleError) {
         this.emitIncompatible(msg, error);
         return;
       }
       this.emit({
-        type: "list_terminals_response",
+        type: "rpc_error",
         payload: {
-          ...(msg.cwd ? { cwd: msg.cwd } : {}),
-          terminals: [],
           requestId: msg.requestId,
+          requestType: msg.type,
+          code: "terminal_list_unavailable",
+          error: "Could not load terminals. Try again when the host is available.",
         },
       });
     }
@@ -530,6 +522,8 @@ export class TerminalSessionController {
       return [];
     }
 
+    const unavailable = this.terminalManager.getUnavailableError?.();
+    if (unavailable) throw unavailable;
     const terminals = await this.terminalManager.getTerminals(cwd, { workspaceId });
     const workspaceRoots = await this.listTerminalWorkspaceRoots();
     if (workspaceRoots.length === 0) {
@@ -651,7 +645,31 @@ export class TerminalSessionController {
         },
       });
     } catch (error) {
-      this.sessionLogger.error({ err: error, cwd: msg.cwd }, "Failed to create terminal");
+      if (error instanceof TerminalCreateUnconfirmedError) {
+        this.sessionLogger.warn(
+          {
+            err: error,
+            requestId: msg.requestId,
+            workspaceId: msg.workspaceId,
+            terminalId: error.terminalId,
+          },
+          "Terminal creation unconfirmed",
+        );
+        this.emit({
+          type: "rpc_error",
+          payload: {
+            requestId: msg.requestId,
+            requestType: msg.type,
+            code: "terminal_create_unconfirmed",
+            error: error.message,
+          },
+        });
+        return;
+      }
+      this.sessionLogger.error(
+        { err: error, requestId: msg.requestId, workspaceId: msg.workspaceId },
+        "Failed to create terminal",
+      );
       if (error instanceof TerminalWorkerIncompatibleError) {
         this.emitIncompatible(msg, error);
         return;

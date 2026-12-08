@@ -1,6 +1,7 @@
 import { TerminalFind, type TerminalPaneFindHandle } from "@/terminal/find";
 import type { TerminalFindResult } from "@/terminal/runtime/terminal-emulator-runtime";
 import type { TerminalCharacterWidths } from "@/terminal/character-widths";
+import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -267,6 +268,62 @@ function KeyboardToggleButton({
   );
 }
 
+function useTerminalRendererTimeout({
+  enabled,
+  streamKey,
+  readyStreamKey,
+}: {
+  enabled: boolean;
+  streamKey: string;
+  readyStreamKey: string | null;
+}): boolean {
+  const [timedOutKey, setTimedOutKey] = useState<string | null>(null);
+  const waiting = readyStreamKey !== streamKey;
+  const timedOut = waiting && timedOutKey === streamKey;
+
+  useEffect(() => {
+    if (!enabled || !waiting || timedOut) return;
+    const timeout = setTimeout(() => setTimedOutKey(streamKey), 8_000);
+    return () => clearTimeout(timeout);
+  }, [enabled, streamKey, timedOut, waiting]);
+
+  return timedOut;
+}
+
+function TerminalRecoveryNotice({
+  rendererTimedOut,
+  streamError,
+  canRetryStream,
+  retryRenderer,
+  retryStream,
+}: {
+  rendererTimedOut: boolean;
+  streamError: string | null;
+  canRetryStream: boolean;
+  retryRenderer: () => void;
+  retryStream: () => void;
+}) {
+  const { t } = useTranslation();
+  const message = rendererTimedOut ? t("workspace.terminal.rendererUnavailable") : streamError;
+  if (!message) return null;
+  const canRetry = rendererTimedOut || canRetryStream;
+  const retryLabel = rendererTimedOut
+    ? t("common.actions.retry")
+    : t("workspace.terminal.reattach");
+  return (
+    <View style={styles.errorRow}>
+      <Text style={styles.statusError} numberOfLines={2} accessibilityLiveRegion="polite">
+        {message}
+      </Text>
+      {canRetry ? (
+        <Button size="sm" onPress={rendererTimedOut ? retryRenderer : retryStream}>
+          {retryLabel}
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
 export function TerminalPane({
   serverId,
   cwd,
@@ -350,7 +407,8 @@ export function TerminalPane({
   const setFocusedTerminalId = useSessionStore((state) => state.setFocusedTerminalId);
 
   const scopeKey = useMemo(() => terminalScopeKey({ serverId, cwd }), [serverId, cwd]);
-  const terminalStreamKey = useMemo(() => `${scopeKey}:${terminalId}`, [scopeKey, terminalId]);
+  const [rendererAttempt, setRendererAttempt] = useState(0);
+  const terminalStreamKey = `${scopeKey}:${terminalId}:${rendererAttempt}`;
   // Keep the latest measured size for whichever client currently owns the pane,
   // but only dedupe resizes that this specific client has already pushed.
   const measuredTerminalSizeRef = useRef<{ rows: number; cols: number } | null>(null);
@@ -358,7 +416,20 @@ export function TerminalPane({
   const streamControllerRef = useRef<TerminalStreamController | null>(null);
   const [isAttaching, setIsAttaching] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [canRetryStream, setCanRetryStream] = useState(false);
   const [rendererReadyStreamKey, setRendererReadyStreamKey] = useState<string | null>(null);
+  const rendererTimedOut = useTerminalRendererTimeout({
+    enabled: isConnected && isTerminalPresented,
+    streamKey: terminalStreamKey,
+    readyStreamKey: rendererReadyStreamKey,
+  });
+
+  const retryRenderer = useCallback(() => {
+    measuredTerminalSizeRef.current = null;
+    lastSentTerminalSizeRef.current = null;
+    setRendererAttempt((attempt) => attempt + 1);
+  }, []);
+
   const [modifiers, setModifiers] = useState<ModifierState>(EMPTY_MODIFIERS);
   const [hasSelection, setHasSelection] = useState(false);
   const [hasClipboardText, setHasClipboardText] = useState(false);
@@ -473,13 +544,11 @@ export function TerminalPane({
     }
     emulatorRef.current?.blur();
   }, [isMobile, isWorkspaceFocused, mobileView]);
-  const handleRendererReadyChange = useCallback(
-    (change: TerminalRendererReadyChange) => {
-      if (!change.isReady && change.streamKey === terminalStreamKey) findRef.current?.reset();
-      setRendererReadyStreamKey((current) => applyTerminalRendererReadyChange(current, change));
-    },
-    [terminalStreamKey],
-  );
+  const handleRendererReadyChange = useStableEvent((change: TerminalRendererReadyChange) => {
+    if (change.streamKey !== terminalStreamKey) return;
+    if (!change.isReady) findRef.current?.reset();
+    setRendererReadyStreamKey((current) => applyTerminalRendererReadyChange(current, change));
+  });
 
   useEffect(() => {
     if (isMobile || !isPaneFocused || !terminalId) {
@@ -647,6 +716,11 @@ export function TerminalPane({
   const handleStreamControllerStatus = useCallback((status: TerminalStreamControllerStatus) => {
     setIsAttaching(status.isAttaching);
     setStreamError(status.error);
+    setCanRetryStream(status.canRetry === true);
+  }, []);
+
+  const retryStream = useCallback(() => {
+    streamControllerRef.current?.retry();
   }, []);
 
   const getPreferredStreamSize = useStableEvent(() => {
@@ -695,6 +769,7 @@ export function TerminalPane({
     streamControllerRef.current = null;
     setIsAttaching(false);
     setStreamError(null);
+    setCanRetryStream(false);
 
     if (!client || !isConnected) {
       return;
@@ -1234,7 +1309,7 @@ export function TerminalPane({
   };
   const showLoadingOverlay = shouldShowTerminalLoadingOverlay({
     isWorkspaceFocused: isTerminalPresented,
-    hasStreamError: Boolean(streamError),
+    hasStreamError: Boolean(streamError) || rendererTimedOut,
     isAttaching,
     rendererReadyStreamKey,
     terminalStreamKey,
@@ -1265,6 +1340,7 @@ export function TerminalPane({
         <TerminalFileDropSink onFiles={handleDroppedFiles} />
         <View style={styles.terminalGestureContainer}>
           <TerminalEmulator
+            key={rendererAttempt}
             ref={emulatorRef}
             dom={TERMINAL_EMULATOR_DOM_PROPS}
             streamKey={terminalStreamKey}
@@ -1323,13 +1399,13 @@ export function TerminalPane({
         ) : null}
       </FileDropZone>
 
-      {streamError ? (
-        <View style={styles.errorRow}>
-          <Text style={styles.statusError} numberOfLines={2}>
-            {streamError}
-          </Text>
-        </View>
-      ) : null}
+      <TerminalRecoveryNotice
+        rendererTimedOut={rendererTimedOut}
+        streamError={streamError}
+        canRetryStream={canRetryStream}
+        retryRenderer={retryRenderer}
+        retryStream={retryStream}
+      />
 
       {showVirtualKeyBar ? (
         <View style={styles.keyboardContainer} testID="terminal-virtual-keyboard">
@@ -1384,6 +1460,9 @@ const styles = StyleSheet.create((theme) => ({
     zIndex: 2,
   },
   errorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
     paddingHorizontal: theme.spacing[3],
     paddingVertical: theme.spacing[1],
     borderTopWidth: 1,
@@ -1391,6 +1470,7 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface1,
   },
   statusError: {
+    flex: 1,
     color: theme.colors.destructive,
     fontSize: theme.fontSize.sm,
   },

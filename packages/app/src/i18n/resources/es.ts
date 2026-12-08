@@ -759,11 +759,21 @@ export const es: TranslationResources = {
         browseLocally: "Navegar localmente",
       },
     },
+    draft: {
+      startingAgent: "Iniciando agente…",
+      startupUnconfirmed:
+        "El host no ha confirmado el inicio. Vuelve a conectarte y revisa el espacio de trabajo antes de reenviar.",
+    },
     terminal: {
       hostDisconnected: "Hostno está conectado",
       updateHost: "Actualiza el host para usar el renderizador de terminal nativo.",
       restoreRequiresUpdate: "Actualiza el host para ver las terminales.",
       unableToSubscribe: "No se puede suscribir al terminal",
+      rendererUnavailable:
+        "No se inició la pantalla del terminal. Reintenta para conectarte a este terminal.",
+      reattach: "Volver a conectar",
+      createOutcomeUnknown:
+        "El host no confirmó la creación. Revisa los terminales del espacio de trabajo antes de abrir otro.",
       fileUploaded: "Archivo subido",
       pasteFileFailed: "No se pudo pegar el archivo: {{reason}}",
       uploadingFile: "Subiendo archivo…",
