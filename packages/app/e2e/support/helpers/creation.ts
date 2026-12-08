@@ -61,6 +61,7 @@ export async function observeCreationRequests(page: Page) {
   const frames = await loadSessionMessageReaders();
   const pending = new Set<string>();
   page.on("websocket", (socket) => {
+    const socketRequests = new Set<string>();
     socket.on("framesent", ({ payload }) => {
       const request = frames.client(payload);
       if (
@@ -68,6 +69,7 @@ export async function observeCreationRequests(page: Page) {
         request?.type === "agent.create.request"
       ) {
         pending.add(request.requestId);
+        socketRequests.add(request.requestId);
       }
     });
     socket.on("framereceived", ({ payload }) => {
@@ -80,8 +82,18 @@ export async function observeCreationRequests(page: Page) {
             response.payload.status === "agent_create_failed"))
       ) {
         const requestId = response.payload.requestId;
-        if (typeof requestId === "string") pending.delete(requestId);
+        if (typeof requestId === "string") {
+          pending.delete(requestId);
+          socketRequests.delete(requestId);
+        }
       }
+    });
+    // A reload or reconnect abandons the requests sent on the old socket: no
+    // response can arrive there. Recovery observes the creation instead, and
+    // the duplicate checks assert the outcome.
+    socket.on("close", () => {
+      for (const requestId of socketRequests) pending.delete(requestId);
+      socketRequests.clear();
     });
   });
   return {
