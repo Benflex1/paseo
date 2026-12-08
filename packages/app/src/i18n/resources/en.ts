@@ -752,6 +752,8 @@ export const en = {
       updateHost: "Update the host to use the native terminal renderer.",
       restoreRequiresUpdate: "Update the host to view terminals.",
       unableToSubscribe: "Unable to subscribe to terminal",
+      rendererUnavailable:
+        "The terminal display did not start. Retry to reconnect to this terminal.",
       reattach: "Reattach",
       createOutcomeUnknown:
         "The host did not confirm creation. Check the workspace terminals before opening another.",

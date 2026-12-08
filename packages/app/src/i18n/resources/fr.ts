@@ -759,6 +759,8 @@ export const fr: TranslationResources = {
       updateHost: "Mettez à jour l’hôte pour utiliser le rendu natif du terminal.",
       restoreRequiresUpdate: "Mettez à jour l’hôte pour afficher les terminaux.",
       unableToSubscribe: "Impossible de s’abonner au terminal",
+      rendererUnavailable:
+        "L’affichage du terminal n’a pas démarré. Réessayez pour vous reconnecter à ce terminal.",
       reattach: "Reconnecter",
       createOutcomeUnknown:
         "L’hôte n’a pas confirmé la création. Vérifiez les terminaux de l’espace de travail avant d’en ouvrir un autre.",

@@ -752,6 +752,7 @@ export const zhCN: TranslationResources = {
       updateHost: "请更新主机以使用原生终端渲染器。",
       restoreRequiresUpdate: "更新主机以查看终端。",
       unableToSubscribe: "无法订阅 Terminal",
+      rendererUnavailable: "终端界面未能启动。请重试以重新连接此终端。",
       reattach: "重新连接",
       createOutcomeUnknown: "主机未确认创建。打开新终端前，请先检查工作区的终端。",
       fileUploaded: "文件已上传",

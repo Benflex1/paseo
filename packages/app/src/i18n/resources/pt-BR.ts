@@ -758,6 +758,8 @@ export const ptBR: TranslationResources = {
       updateHost: "Atualize o host para usar o renderizador de terminal nativo.",
       restoreRequiresUpdate: "Atualize o host para visualizar os terminais.",
       unableToSubscribe: "Não foi possível assinar o terminal",
+      rendererUnavailable:
+        "A tela do terminal não iniciou. Tente novamente para se conectar a este terminal.",
       reattach: "Reconectar",
       createOutcomeUnknown:
         "O host não confirmou a criação. Verifique os terminais do espaço de trabalho antes de abrir outro.",

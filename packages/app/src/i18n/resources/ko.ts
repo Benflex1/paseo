@@ -754,6 +754,8 @@ export const ko: TranslationResources = {
       updateHost: "기본 터미널 렌더러를 사용하도록 호스트를 업데이트합니다.",
       restoreRequiresUpdate: "터미널을 보려면 호스트를 업데이트하세요.",
       unableToSubscribe: "터미널을 구독할 수 없습니다",
+      rendererUnavailable:
+        "터미널 화면을 시작하지 못했습니다. 다시 시도하여 이 터미널에 연결하세요.",
       reattach: "다시 연결",
       createOutcomeUnknown:
         "호스트가 생성 여부를 확인하지 못했습니다. 새로 열기 전에 작업 공간의 터미널을 확인하세요.",

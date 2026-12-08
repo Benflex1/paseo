@@ -759,6 +759,8 @@ export const ja: TranslationResources = {
       updateHost: "ネイティブターミナルを使用するにはホストを更新してください。",
       restoreRequiresUpdate: "ターミナルを表示するにはホストを更新してください。",
       unableToSubscribe: "ターミナルに接続できません",
+      rendererUnavailable:
+        "ターミナルの表示を開始できませんでした。再試行してこのターミナルに接続してください。",
       reattach: "再接続",
       createOutcomeUnknown:
         "ホストが作成を確認できませんでした。新しく開く前に、ワークスペースのターミナルを確認してください。",

@@ -753,6 +753,7 @@ export const ar: TranslationResources = {
       updateHost: "حدّث المضيف لاستخدام عارض الطرفية الأصلي.",
       restoreRequiresUpdate: "حدّث المضيف لعرض الطرفيات.",
       unableToSubscribe: "غير قادر على الاشتراك في المحطة",
+      rendererUnavailable: "تعذّر بدء عرض الطرفية. أعد المحاولة للاتصال بهذه الطرفية.",
       reattach: "إعادة الاتصال",
       createOutcomeUnknown:
         "لم يؤكد المضيف إنشاء الطرفية. تحقّق من طرفيات مساحة العمل قبل فتح طرفية أخرى.",
