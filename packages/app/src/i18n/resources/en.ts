@@ -3163,6 +3163,15 @@ export const en = {
         description: "Lines kept in the built-in terminal buffer",
         accessibilityLabel: "Terminal scrollback lines",
       },
+      terminalRenderer: {
+        label: "Terminal renderer",
+        description:
+          "DOM draws text with the browser's text engine. WebGL draws on the GPU; on some systems it leaves a terminal blank.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "Always expand reasoning",
         description: "Show agent thinking and chain-of-thought blocks fully expanded by default",

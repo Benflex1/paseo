@@ -3057,6 +3057,15 @@ export const ptBR: TranslationResources = {
         description: "Linhas mantidas no buffer do terminal integrado",
         accessibilityLabel: "Linhas do scrollback do terminal",
       },
+      terminalRenderer: {
+        label: "Renderizador do terminal",
+        description:
+          "DOM desenha o texto com o motor de texto do navegador. WebGL desenha na GPU; em alguns sistemas deixa o terminal em branco.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "Sempre expandir raciocínio",
         description:

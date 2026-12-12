@@ -3075,6 +3075,15 @@ export const es: TranslationResources = {
         description: "Líneas mantenidas en el búfer de terminal incorporado",
         accessibilityLabel: "Líneas del historial de terminal",
       },
+      terminalRenderer: {
+        label: "Renderizador de terminal",
+        description:
+          "DOM dibuja el texto con el motor de texto del navegador. WebGL dibuja en la GPU; en algunos sistemas deja la terminal en blanco.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "Siempre expandir razonamiento",
         description:

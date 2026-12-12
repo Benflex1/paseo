@@ -2971,6 +2971,15 @@ export const zhCN: TranslationResources = {
         description: "内置终端缓冲区保留的行数",
         accessibilityLabel: "终端回滚行数",
       },
+      terminalRenderer: {
+        label: "终端渲染器",
+        description:
+          "DOM 使用浏览器的文本引擎绘制文字。WebGL 使用 GPU 绘制，在某些系统上会导致终端一片空白。",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "始终展开推理过程",
         description: "默认情况下完全展开 AI 的思考和推理过程",

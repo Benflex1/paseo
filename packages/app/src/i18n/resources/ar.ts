@@ -3044,6 +3044,15 @@ export const ar: TranslationResources = {
         description: "يتم الاحتفاظ بالخطوط في المخزن المؤقت الطرفي المدمج",
         accessibilityLabel: "خطوط التمرير Terminal",
       },
+      terminalRenderer: {
+        label: "عارض Terminal",
+        description:
+          "يرسم DOM النص بمحرك النصوص في المتصفح. يرسم WebGL على وحدة معالجة الرسومات، وعلى بعض الأنظمة يترك الـ Terminal فارغًا.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "عرض التفكير دائماً",
         description: "إظهار تفكير الوكيل وخطوات الاستدلال بشكل كامل بشكل افتراضي",

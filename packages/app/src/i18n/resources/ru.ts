@@ -3061,6 +3061,15 @@ export const ru: TranslationResources = {
         description: "Количество строк, сохраняемых во встроенном буфере терминала",
         accessibilityLabel: "Количество строк в буфере прокрутки терминала",
       },
+      terminalRenderer: {
+        label: "Отрисовка терминала",
+        description:
+          "DOM рисует текст средствами браузера. WebGL рисует на GPU; в некоторых системах терминал остаётся пустым.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "Всегда разворачивать размышления",
         description:

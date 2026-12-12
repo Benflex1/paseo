@@ -1,11 +1,39 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import { SettingsSection } from "@/components/settings";
+import { SettingsCard, SettingsSection, SettingsSelect } from "@/components/settings";
 import { FormTextInput } from "@/components/ui/form-field";
+import { isWeb } from "@/constants/platform";
 import { parseTerminalScrollbackLines, useAppSettings } from "@/hooks/use-settings";
 import { settingsStyles } from "@/styles/settings";
+import { TERMINAL_RENDERERS, type TerminalRenderer } from "@/terminal/terminal-renderer";
+
+function TerminalRendererRow() {
+  const { t } = useTranslation();
+  const { settings, updateSettings } = useAppSettings();
+  const options = useMemo(
+    () =>
+      TERMINAL_RENDERERS.map((value) => ({
+        value,
+        label: t(`settings.general.terminalRenderer.options.${value}`),
+      })),
+    [t],
+  );
+  const change = useCallback(
+    (terminalRenderer: TerminalRenderer) => void updateSettings({ terminalRenderer }),
+    [updateSettings],
+  );
+  return (
+    <SettingsSelect
+      label={t("settings.general.terminalRenderer.label")}
+      hint={t("settings.general.terminalRenderer.description")}
+      value={settings.terminalRenderer}
+      options={options}
+      onValueChange={change}
+    />
+  );
+}
 
 export function TerminalSection() {
   const { t } = useTranslation();
@@ -31,7 +59,7 @@ export function TerminalSection() {
 
   return (
     <SettingsSection title={t("settings.sections.terminal")}>
-      <View style={settingsStyles.card}>
+      <SettingsCard>
         <View style={settingsStyles.row}>
           <View style={settingsStyles.rowContent}>
             <Text style={settingsStyles.rowTitle}>
@@ -53,7 +81,8 @@ export function TerminalSection() {
             accessibilityLabel={t("settings.general.terminalScrollback.accessibilityLabel")}
           />
         </View>
-      </View>
+        {isWeb ? <TerminalRendererRow /> : null}
+      </SettingsCard>
     </SettingsSection>
   );
 }

@@ -3088,6 +3088,15 @@ export const ko: TranslationResources = {
         description: "내장 터미널 버퍼에 보관되는 줄 수",
         accessibilityLabel: "터미널 스크롤백 줄 수",
       },
+      terminalRenderer: {
+        label: "터미널 렌더러",
+        description:
+          "DOM은 브라우저의 텍스트 엔진으로 글자를 그립니다. WebGL은 GPU로 그리며, 일부 시스템에서는 터미널이 빈 화면으로 남을 수 있습니다.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "추론 항상 펼치기",
         description: "에이전트의 사고 및 추론 블록을 기본적으로 모두 펼쳐 표시합니다.",

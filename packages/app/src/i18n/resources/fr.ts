@@ -3076,6 +3076,15 @@ export const fr: TranslationResources = {
         description: "Lignes conservées dans le tampon du terminal intégré",
         accessibilityLabel: "Lignes d’historique du terminal",
       },
+      terminalRenderer: {
+        label: "Moteur de rendu du terminal",
+        description:
+          "DOM dessine le texte avec le moteur de texte du navigateur. WebGL dessine sur le GPU ; sur certains systèmes, il laisse le terminal vide.",
+        options: {
+          dom: "DOM",
+          webgl: "WebGL",
+        },
+      },
       autoExpandReasoning: {
         label: "Toujours afficher le raisonnement",
         description: "Afficher par défaut le raisonnement de l’agent entièrement déplié",
