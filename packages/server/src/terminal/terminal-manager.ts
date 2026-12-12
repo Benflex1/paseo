@@ -11,6 +11,7 @@ import {
   type TerminalSession,
 } from "./terminal.js";
 import { type CaptureTerminalLinesResult } from "./terminal-capture.js";
+import type { ExitedTerminal, ExitedTerminalFilter } from "./exited-terminals.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { resolve, sep } from "node:path";
 import { assertAbsolutePath, isSameOrDescendantPath } from "../server/path-utils.js";
@@ -72,6 +73,14 @@ export interface TerminalManager {
    */
   getUnavailableError?(): Error | null;
   getTerminals(cwd: string, options?: { workspaceId?: string }): Promise<TerminalSession[]>;
+  /**
+   * Terminals whose program failed. They are listed for the user and kept until dismissed, but
+   * they are not terminals: `getTerminals`, `getTerminal` and the activity events never include
+   * them. A manager that has no such terminals leaves this out.
+   */
+  getExitedTerminals?(filter?: ExitedTerminalFilter): ExitedTerminal[];
+  /** Forgets an exited terminal. False when `id` is not one. */
+  dismissExitedTerminal?(id: string): boolean;
   createTerminal(options: {
     /** Where the terminal comes from, for plugins' `terminal.create.before` hooks. */
     origin?: TerminalOrigin;

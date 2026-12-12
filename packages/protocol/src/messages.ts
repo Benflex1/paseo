@@ -7700,6 +7700,19 @@ export const ListCommandsResponseSchema = z.object({
 // Terminal Outbound Messages
 // ============================================================================
 
+// How a terminal's program ended. Present only on a terminal the daemon keeps after the program
+// failed, so the user can read why. A terminal without it is running.
+export const TerminalExitSchema = z.object({
+  // Null when the program was stopped by a signal, or when its status was lost with the worker.
+  exitCode: z.number().nullable(),
+  signal: z.number().nullable(),
+  // The last non-empty lines of its output, as plain text.
+  lastOutputLines: z.array(z.string()),
+  exitedAt: z.string(),
+});
+
+export type TerminalExit = z.infer<typeof TerminalExitSchema>;
+
 const TerminalInfoSchema = z.object({
   createdAt: z.string().nullable().optional(),
   isScript: z.boolean().optional(),
@@ -7709,6 +7722,7 @@ const TerminalInfoSchema = z.object({
   workspaceId: z.string().optional(),
   title: z.string().optional(),
   activity: TerminalActivitySchema.nullable().optional(),
+  exit: TerminalExitSchema.optional(),
 });
 
 export const TerminalCellSchema = z.object({

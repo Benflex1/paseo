@@ -73,6 +73,11 @@ export const CLIENT_CAPS = {
   // An agent sender's steer means wait-for-turn-end from clients without it, because older
   // CLIs and connected hosts send an explicit steer for every default agent send.
   agentActiveTurnBehaviors: "agent_active_turn_behaviors",
+  // COMPAT(exitedTerminals): added in v0.20.3, remove after 2027-06-12 once client floor >= v0.20.3.
+  // The daemon keeps a terminal whose program failed, with its exit status, until the user closes
+  // it. Sources without this never list one: older apps keep a tab for every listed terminal and
+  // would try to attach to a program that is gone.
+  exitedTerminals: "exited_terminals",
 } as const;
 
 export type ClientCapability = (typeof CLIENT_CAPS)[keyof typeof CLIENT_CAPS];

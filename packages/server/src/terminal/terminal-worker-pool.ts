@@ -104,6 +104,10 @@ export function createTerminalWorkerPool(
     return owner;
   }
 
+  function dismissExited(terminalId: string): boolean {
+    return members().some((member) => member.manager.dismissExitedTerminal(terminalId));
+  }
+
   function releaseIfDrained(member: TerminalWorkerPoolMember): void {
     if (!draining.has(member) || member.manager.listDirectories().length > 0) return;
     draining.delete(member);
@@ -188,6 +192,14 @@ export function createTerminalWorkerPool(
       return lists.flat();
     },
 
+    getExitedTerminals(filter) {
+      return members().flatMap((member) => member.manager.getExitedTerminals(filter));
+    },
+
+    dismissExitedTerminal(id) {
+      return members().some((member) => member.manager.dismissExitedTerminal(id));
+    },
+
     async createTerminal(
       createOptions: WorkerCreateTerminalOptions & { workspaceId: string },
     ): Promise<TerminalSession> {
@@ -234,10 +246,13 @@ export function createTerminalWorkerPool(
     },
 
     killTerminal(id) {
+      // An exited terminal has no owner to kill; closing it only forgets it.
+      if (dismissExited(id)) return;
       ownerOf(id)?.killTerminal(id);
     },
 
     async killTerminalAndWait(id, waitOptions) {
+      if (dismissExited(id)) return;
       await routed(id).killTerminalAndWait(id, waitOptions);
     },
 

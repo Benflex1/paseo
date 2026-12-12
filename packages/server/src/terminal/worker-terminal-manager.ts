@@ -17,6 +17,12 @@ import type {
   TerminalExitInfo,
   TerminalSession,
 } from "./terminal.js";
+import {
+  createExitedTerminalStore,
+  shouldKeepExitedTerminal,
+  type ExitedTerminal,
+  type ExitedTerminalFilter,
+} from "./exited-terminals.js";
 import { resolvePaseoCliExecutablePath } from "./paseo-cli-path.js";
 import type { CaptureTerminalLinesResult } from "./terminal-capture.js";
 import { connectTerminalWorker, type TerminalWorkerConnection } from "./terminal-worker-client.js";
@@ -120,6 +126,8 @@ interface WorkerTerminalManagerOptions {
   // The kill path. The daemon passes the reaper, which verifies every program is gone; the
   // default asks the connected worker to shut down.
   closeTerminals?: () => Promise<void>;
+  /** Records each terminal's start and end, so daemon.log answers why a tab went away. */
+  logger?: Logger;
 }
 
 /** The daemon's terminal manager: its terminals live in a worker that can outlive it. */
@@ -135,6 +143,8 @@ export class TerminalCreateUnconfirmedError extends Error {
 class WorkerReplyLostError extends Error {}
 
 export interface DaemonTerminalManager extends TerminalManager {
+  getExitedTerminals(filter?: ExitedTerminalFilter): ExitedTerminal[];
+  dismissExitedTerminal(id: string): boolean;
   /** Registers every terminal the connected worker already runs. Resolves with their count. */
   adoptTerminals(): Promise<number>;
   /** Kills every terminal and verifies their programs ended. */
@@ -187,6 +197,14 @@ export function createWorkerTerminalManager(
   const recordsById = new Map<string, WorkerTerminalRecord>();
   const terminalIdsByCwd = new Map<string, Set<string>>();
   const terminalActivityTokenById = new Map<string, string>();
+  // Exited terminals are not records: nothing can attach to, write to or reuse them, so the
+  // live lookups (getTerminal, getTerminals, the activity events) never see them.
+  const exitedTerminals = createExitedTerminalStore();
+  // Terminals created with an explicit program (a profile), which is the case where a failure
+  // late in the session is still the program's failure rather than the user typing `exit`.
+  const commandTerminalIds = new Set<string>();
+  // A kill the daemon asked for ends in a signal. That is the user closing the terminal.
+  const killRequestedIds = new Set<string>();
   // Creation owns a reference to the session independently of the live-terminal
   // index. Only terminalCreated registers it; terminalExit removes it permanently.
   const pendingCreationsById = new Map<string, { session: TerminalSession | null }>();
@@ -407,12 +425,14 @@ export function createWorkerTerminalManager(
         return record.exitInfo;
       },
       kill(): void {
+        killRequestedIds.add(record.info.id);
         sendBestEffortRequest({ type: "killTerminal", terminalId: record.info.id });
       },
       killAndWait(options?: {
         gracefulTimeoutMs?: number;
         forceTimeoutMs?: number;
       }): Promise<void> {
+        killRequestedIds.add(record.info.id);
         return sendRequest({
           type: "killTerminalAndWait",
           terminalId: record.info.id,
@@ -436,6 +456,8 @@ export function createWorkerTerminalManager(
     }
     recordsById.delete(terminalId);
     terminalActivityTokenById.delete(terminalId);
+    commandTerminalIds.delete(terminalId);
+    killRequestedIds.delete(terminalId);
     const terminalIds = terminalIdsByCwd.get(record.info.cwd);
     if (terminalIds) {
       terminalIds.delete(terminalId);
@@ -468,6 +490,42 @@ export function createWorkerTerminalManager(
       return;
     }
     record.exitInfo = message.info;
+    const exitedAt = new Date();
+    const createdAtMs = record.state.createdAt ? Date.parse(record.state.createdAt) : Number.NaN;
+    const lifetimeMs = Number.isNaN(createdAtMs)
+      ? null
+      : Math.max(0, exitedAt.getTime() - createdAtMs);
+    const killRequested = killRequestedIds.has(message.terminalId);
+    const kept = shouldKeepExitedTerminal({
+      exit: message.info,
+      killRequested,
+      startedWithCommand: commandTerminalIds.has(message.terminalId),
+      lifetimeMs,
+    });
+    // Kept before the listeners run, so a listener that reads the lists already sees it.
+    if (kept) {
+      exitedTerminals.keep({
+        id: record.info.id,
+        name: record.info.name,
+        cwd: record.info.cwd,
+        workspaceId: record.info.workspaceId,
+        ...(record.state.createdAt ? { createdAt: record.state.createdAt } : {}),
+        ...(record.info.title ? { title: record.info.title } : {}),
+        exit: { ...message.info, exitedAt: exitedAt.toISOString() },
+      });
+    }
+    managerOptions.logger?.info(
+      {
+        terminalId: record.info.id,
+        cwd: record.info.cwd,
+        exitCode: message.info.exitCode,
+        signal: message.info.signal,
+        lifetimeMs,
+        killRequested,
+        kept,
+      },
+      "Terminal exited",
+    );
     for (const listener of Array.from(record.exitListeners)) {
       listener(message.info);
     }
@@ -753,6 +811,9 @@ export function createWorkerTerminalManager(
     }
     // Unconfirmed creations can leave a token without a record.
     terminalActivityTokenById.clear();
+    exitedTerminals.clear();
+    commandTerminalIds.clear();
+    killRequestedIds.clear();
   }
 
   function disconnectWorker(): Promise<void> {
@@ -814,7 +875,23 @@ export function createWorkerTerminalManager(
     return listed.length;
   }
 
+  function dismissExitedTerminal(id: string): boolean {
+    const dismissed = exitedTerminals.dismiss(id);
+    if (!dismissed) return false;
+    emitTerminalsChanged({
+      cwd: dismissed.cwd,
+      terminals: listTerminalItemsForCwd(dismissed.cwd),
+    });
+    return true;
+  }
+
   return {
+    getExitedTerminals(filter?: ExitedTerminalFilter): ExitedTerminal[] {
+      return exitedTerminals.list(filter);
+    },
+
+    dismissExitedTerminal,
+
     async getTerminals(
       cwd: string,
       options?: { workspaceId?: string },
@@ -854,6 +931,7 @@ export function createWorkerTerminalManager(
       const activityToken = createActivityToken();
       const terminalActivityUrl = managerOptions.getTerminalActivityUrl?.() ?? null;
       terminalActivityTokenById.set(terminalId, activityToken);
+      if (options.command) commandTerminalIds.add(terminalId);
       const creation = { session: null as TerminalSession | null };
       pendingCreationsById.set(terminalId, creation);
       try {
@@ -874,6 +952,15 @@ export function createWorkerTerminalManager(
             "Terminal worker completed creation without a terminalCreated event",
           );
         }
+        managerOptions.logger?.info(
+          {
+            terminalId,
+            cwd: options.cwd,
+            workspaceId: options.workspaceId,
+            ...(options.command ? { command: options.command } : {}),
+          },
+          "Terminal created",
+        );
         return creation.session;
       } catch (error) {
         if (error instanceof WorkerReplyLostError) {
@@ -885,6 +972,7 @@ export function createWorkerTerminalManager(
           throw new TerminalCreateUnconfirmedError(terminalId, error);
         }
         terminalActivityTokenById.delete(terminalId);
+        commandTerminalIds.delete(terminalId);
         throw error;
       } finally {
         pendingCreationsById.delete(terminalId);
@@ -950,6 +1038,8 @@ export function createWorkerTerminalManager(
     },
 
     killTerminal(id: string): void {
+      if (dismissExitedTerminal(id)) return;
+      killRequestedIds.add(id);
       void sendRequest({ type: "killTerminal", terminalId: id }).catch(() => {
         // no-op; kill is intentionally best-effort and synchronous in the public interface.
       });
@@ -959,6 +1049,8 @@ export function createWorkerTerminalManager(
       id: string,
       options?: { gracefulTimeoutMs?: number; forceTimeoutMs?: number },
     ): Promise<void> {
+      if (dismissExitedTerminal(id)) return;
+      killRequestedIds.add(id);
       await sendRequest({
         type: "killTerminalAndWait",
         terminalId: id,
@@ -1225,6 +1317,7 @@ export async function startWorkerTerminalManager(
     const manager = createWorkerTerminalManager({
       worker: connection,
       reconnect,
+      logger,
       ...(options.requestTimeoutMs === undefined
         ? {}
         : { requestTimeoutMs: options.requestTimeoutMs }),

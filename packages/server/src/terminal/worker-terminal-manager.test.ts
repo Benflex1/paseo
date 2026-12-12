@@ -1548,6 +1548,199 @@ it("removes a killed worker terminal from terminalExit without duplicate snapsho
   ]);
 });
 
+function createFakeExitingTerminal(
+  worker: FakeTerminalWorker,
+  input: { id: string; createdAt?: string },
+): void {
+  worker.emitWorkerMessage({
+    type: "terminalCreated",
+    terminal: {
+      id: input.id,
+      name: "Shell",
+      cwd: "/workspace",
+      workspaceId: "ws-test",
+      title: "user@host: ~/workspace",
+      activity: null,
+    },
+    state: { ...createTerminalState(), createdAt: input.createdAt ?? new Date().toISOString() },
+  });
+}
+
+it("keeps a terminal whose program failed, apart from the live ones, until it is closed", async () => {
+  const worker = new FakeTerminalWorker();
+  manager = createWorkerTerminalManager({ requestTimeoutMs: 50, worker });
+  createFakeExitingTerminal(worker, { id: "terminal-a" });
+  createFakeExitingTerminal(worker, { id: "terminal-b" });
+  const changes: Array<{ cwd: string; terminalIds: string[] }> = [];
+  manager.subscribeTerminalsChanged((event) => {
+    changes.push({ cwd: event.cwd, terminalIds: event.terminals.map((terminal) => terminal.id) });
+  });
+
+  worker.emitWorkerMessage({
+    type: "terminalExit",
+    terminalId: "terminal-a",
+    info: { exitCode: 127, signal: null, lastOutputLines: ["bash: codex: command not found"] },
+  });
+
+  expect(manager.getTerminal("terminal-a")).toBeUndefined();
+  expect(manager.getTerminal("terminal-b")).toBeDefined();
+  expect((await manager.getTerminals("/workspace")).map((terminal) => terminal.id)).toEqual([
+    "terminal-b",
+  ]);
+  expect(manager.getExitedTerminals({ cwd: "/workspace", workspaceId: "ws-test" })).toEqual([
+    {
+      id: "terminal-a",
+      name: "Shell",
+      cwd: "/workspace",
+      workspaceId: "ws-test",
+      createdAt: expect.any(String),
+      title: "user@host: ~/workspace",
+      exit: {
+        exitCode: 127,
+        signal: null,
+        lastOutputLines: ["bash: codex: command not found"],
+        exitedAt: expect.any(String),
+      },
+    },
+  ]);
+
+  // Closing the tab only forgets it. The worker has no terminal to kill.
+  manager.killTerminal("terminal-a");
+  expect(manager.getExitedTerminals()).toEqual([]);
+  worker.emitWorkerMessage({
+    type: "terminalExit",
+    terminalId: "terminal-b",
+    info: { exitCode: 2, signal: null, lastOutputLines: [] },
+  });
+  await manager.killTerminalAndWait("terminal-b");
+
+  expect(manager.getExitedTerminals()).toEqual([]);
+  expect(worker.sentMessages.filter((message) => message.type.startsWith("kill"))).toEqual([]);
+  expect(changes).toEqual([
+    { cwd: "/workspace", terminalIds: ["terminal-b"] },
+    { cwd: "/workspace", terminalIds: ["terminal-b"] },
+    { cwd: "/workspace", terminalIds: [] },
+    { cwd: "/workspace", terminalIds: [] },
+  ]);
+});
+
+it("does not keep a terminal the user closed, even though it ends in a signal", async () => {
+  const worker = new FakeTerminalWorker();
+  manager = createWorkerTerminalManager({ requestTimeoutMs: 50, worker });
+  createFakeExitingTerminal(worker, { id: "terminal-a" });
+  createFakeExitingTerminal(worker, { id: "terminal-b" });
+
+  manager.killTerminal("terminal-a");
+  void manager.killTerminalAndWait("terminal-b").catch(() => undefined);
+  for (const terminalId of ["terminal-a", "terminal-b"]) {
+    worker.emitWorkerMessage({
+      type: "terminalExit",
+      terminalId,
+      info: { exitCode: 0, signal: 1, lastOutputLines: [] },
+    });
+  }
+
+  expect(manager.getExitedTerminals()).toEqual([]);
+});
+
+it.each([
+  { name: "a clean exit", exitCode: 0, ageMs: 100, command: undefined, kept: false },
+  {
+    name: "a plain shell that fails at once",
+    exitCode: 1,
+    ageMs: 100,
+    command: undefined,
+    kept: true,
+  },
+  {
+    name: "a plain shell exited after a failed command",
+    exitCode: 1,
+    ageMs: 120_000,
+    command: undefined,
+    kept: false,
+  },
+  {
+    name: "a launched program that fails late",
+    exitCode: 1,
+    ageMs: 120_000,
+    command: "codex",
+    kept: true,
+  },
+  {
+    name: "a status lost with the worker",
+    exitCode: null,
+    ageMs: 120_000,
+    command: undefined,
+    kept: true,
+  },
+])("keeps $name: $kept", async ({ exitCode, ageMs, command, kept }) => {
+  const worker = new FakeTerminalWorker();
+  manager = createWorkerTerminalManager({ requestTimeoutMs: 50, worker });
+  const created = manager.createTerminal({
+    id: "terminal-a",
+    cwd: "/workspace",
+    workspaceId: "ws-test",
+    ...(command ? { command } : {}),
+  });
+  const request = worker.sentMessages.find((message) => message.type === "createTerminal");
+  if (!request) throw new Error("createTerminal request not sent");
+  const terminal = {
+    id: "terminal-a",
+    name: "Shell",
+    cwd: "/workspace",
+    workspaceId: "ws-test",
+    activity: null,
+  };
+  const state = {
+    ...createTerminalState(),
+    createdAt: new Date(Date.now() - ageMs).toISOString(),
+  };
+  worker.emitWorkerMessage({ type: "terminalCreated", terminal, state });
+  worker.emitWorkerMessage({
+    type: "response",
+    requestId: request.requestId,
+    ok: true,
+    result: { terminal, state },
+  });
+  await created;
+
+  worker.emitWorkerMessage({
+    type: "terminalExit",
+    terminalId: "terminal-a",
+    info: { exitCode, signal: null, lastOutputLines: [] },
+  });
+
+  expect(manager.getExitedTerminals().map((exited) => exited.id)).toEqual(
+    kept ? ["terminal-a"] : [],
+  );
+});
+
+it("keeps a real program that fails on startup, with its status and output", async () => {
+  const paseoHome = createTemporaryHome();
+  manager = await startRealWorkerManager({ paseoHome });
+
+  const created = await manager.createTerminal({
+    workspaceId: "ws-failing-profile",
+    cwd: paseoHome,
+    ...nodeTerminalCommand("console.error('codex: cannot start the app server'); process.exit(3)"),
+  });
+  await waitForCondition(() => manager!.getExitedTerminals().length === 1, 10000);
+
+  const [exited] = manager.getExitedTerminals();
+  expect(exited).toMatchObject({
+    id: created.id,
+    cwd: paseoHome,
+    workspaceId: "ws-failing-profile",
+    exit: { exitCode: 3, signal: null },
+  });
+  expect(exited!.exit.lastOutputLines.join("\n")).toContain("codex: cannot start the app server");
+  expect(manager.getTerminal(created.id)).toBeUndefined();
+  expect(await manager.getTerminals(paseoHome)).toEqual([]);
+
+  manager.killTerminal(created.id);
+  expect(manager.getExitedTerminals()).toEqual([]);
+}, 30000);
+
 it("does not resurrect a terminal that exited before its create response was handled", async () => {
   const worker = new FakeTerminalWorker();
   manager = createWorkerTerminalManager({

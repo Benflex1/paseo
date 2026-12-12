@@ -17,6 +17,13 @@ supervisor (paseo.pid) ──► daemon worker ──► launcher ──► term
 
 The worker retains a fixed 10,000 history rows plus the screen in its existing xterm. Replay uses `@xterm/addon-serialize` 0.14 against headless xterm 6; no second cell grid or lifetime byte log is retained. The serializer boundary owns cursor position, visibility and explicit program-selected presentation; the addon alone does not preserve all three. An unset program style leaves each client’s configured cursor defaults intact. It also restores SGR mouse encoding: the addon preserves mouse tracking but omits its encoding, so switching away and back otherwise sends legacy wheel reports that Copilot CLI cannot use. These missing modes require xterm's internal services because its public modes API omits them. Standard modes come from the serializer; the existing input-mode tracker retains protocol modes such as Kitty and Win32 input. Commit that tracker with parsed output so replay bytes and metadata describe the same cut.
 
+A terminal whose program fails does not disappear. The daemon keeps it in the manager that saw it exit (`exited-terminals.ts`), apart from the live terminals: `getTerminal`, `getTerminals` and the activity events never include it, so nothing attaches to a process that is gone, reuses its shell or counts it in a badge. Client lists carry it with an `exit` marker (code, signal, last output lines, time) and the app shows that in place of a terminal.
+
+- `shouldKeepExitedTerminal` decides what is kept: a signal nobody sent, a status lost with the worker, a non-zero exit of a program started with a command (a terminal profile such as Codex), and a non-zero exit of a plain shell within 30 seconds of its start. A clean exit, a terminal the user closed, and a plain shell that failed later (the user typed `exit` after a failed command) close as before.
+- Closing the tab sends `kill_terminal_request`; for an exited terminal that only forgets it. The daemon keeps at most 50, oldest first out. Nothing persists them, so a daemon restart forgets them and the tab closes.
+- Only the last 12 lines (16,000 characters) the worker collected at exit are kept. The worker keeps no screen for a dead terminal, so there is no replay or scrollback.
+- Lists include exited terminals only for clients that advertise `exited_terminals`. Older apps keep a tab for every listed terminal and cannot show one.
+
 Which triggers keep terminals and which close them is owned by the stop reason (`keepTerminals`) that flows from the request through the supervisor to `stop()`. The kill side always ends in the reaper (`terminal-worker-reaper.ts`), the only path that signals terminal processes outside a connected daemon.
 
 ## Record, socket and secret

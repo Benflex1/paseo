@@ -665,6 +665,112 @@ describe("terminal-session-controller subdirectory aggregation", () => {
   });
 });
 
+describe("terminal-session-controller exited terminals", () => {
+  const cwd = "/work/repo";
+  const exit = {
+    exitCode: 1,
+    signal: null,
+    lastOutputLines: ["codex: the app server could not start"],
+    exitedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  function managerWithExitedTerminal(): TerminalManager {
+    return {
+      getTerminals: vi.fn(async () => [listSession({ id: "live", name: "Shell", cwd })]),
+      getExitedTerminals: vi.fn(() => [
+        { id: "failed", name: "Codex", cwd, workspaceId: "ws-test", title: "codex", exit },
+      ]),
+      createTerminal: vi.fn(),
+      registerCwdEnv: vi.fn(),
+      validateTerminalActivityToken: vi.fn(() => "unknown"),
+      getTerminal: vi.fn(),
+      replayTerminal: async () => null,
+      setTerminalTitle: vi.fn(),
+      setTerminalActivity: vi.fn(),
+      clearTerminalAttention: vi.fn(),
+      killTerminal: vi.fn(),
+      killTerminalAndWait: vi.fn(),
+      captureTerminal: vi.fn(),
+      listDirectories: vi.fn(() => [cwd]),
+      killAll: vi.fn(),
+      subscribeTerminalsChanged: vi.fn(() => vi.fn()),
+      subscribeTerminalActivity: vi.fn(() => vi.fn()),
+      subscribeTerminalWorkspaceContributionChanged: vi.fn(() => vi.fn()),
+    };
+  }
+
+  async function listTerminalsFor(input: { supportsExitedTerminals: boolean; request: object }) {
+    const outboundMessages: SessionOutboundMessage[] = [];
+    const controller = createController({
+      terminalManager: managerWithExitedTerminal(),
+      emit: (message) => outboundMessages.push(message),
+      emitBinary: vi.fn(),
+      hasBinaryChannel: () => true,
+      isPathWithinRoot: isSameOrDescendantPath,
+      sessionLogger: createLogger(),
+      supportsExitedTerminals: () => input.supportsExitedTerminals,
+    });
+    await controller.dispatch({
+      type: "list_terminals_request",
+      requestId: "req-list",
+      ...input.request,
+    } as SessionInboundMessage);
+    const response = outboundMessages.find((message) => message.type === "list_terminals_response");
+    if (response?.type !== "list_terminals_response") throw new Error("no list response");
+    return response.payload.terminals;
+  }
+
+  test.each([
+    { name: "by workspace root", request: { cwd } },
+    { name: "by workspace", request: { workspaceId: "ws-test" } },
+    { name: "across the host", request: {} },
+  ])("lists a failed terminal $name to a client that can show it", async ({ request }) => {
+    const terminals = await listTerminalsFor({ supportsExitedTerminals: true, request });
+
+    expect(terminals.map((terminal) => terminal.id)).toEqual(["live", "failed"]);
+    expect(terminals.find((terminal) => terminal.id === "failed")).toEqual({
+      id: "failed",
+      name: "Codex",
+      cwd,
+      workspaceId: "ws-test",
+      title: "codex",
+      activity: null,
+      createdAt: null,
+      isScript: false,
+      exit,
+    });
+  });
+
+  test("lists nothing extra to an older client, which would keep a tab it cannot attach to", async () => {
+    const terminals = await listTerminalsFor({
+      supportsExitedTerminals: false,
+      request: { cwd },
+    });
+
+    expect(terminals.map((terminal) => terminal.id)).toEqual(["live"]);
+  });
+
+  test("announces a failed terminal on a directory subscription", async () => {
+    const outboundMessages: SessionOutboundMessage[] = [];
+    const controller = createController({
+      terminalManager: managerWithExitedTerminal(),
+      emit: (message) => outboundMessages.push(message),
+      emitBinary: vi.fn(),
+      hasBinaryChannel: () => true,
+      isPathWithinRoot: isSameOrDescendantPath,
+      sessionLogger: createLogger(),
+      supportsExitedTerminals: () => true,
+    });
+
+    await controller.dispatch({ type: "subscribe_terminals_request", cwd, requestId: "req-sub" });
+
+    const changed = outboundMessages.find((message) => message.type === "terminals_changed");
+    if (changed?.type !== "terminals_changed") throw new Error("no terminals_changed");
+    expect(changed.payload.terminals.map((terminal) => terminal.id)).toEqual(["live", "failed"]);
+    expect(changed.payload.terminals[1]?.exit).toEqual(exit);
+  });
+});
+
 describe("terminal-session-controller workspace-scoped subscriptions", () => {
   test("two workspaces sharing a cwd subscribe and unsubscribe independently", async () => {
     const cwd = "/work/shared";

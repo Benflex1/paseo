@@ -35,6 +35,7 @@ import {
 } from "./terminal-restore.js";
 import type { TerminalReplayMetadata } from "./terminal-replay.js";
 import type { TerminalSession } from "./terminal.js";
+import type { ExitedTerminal, ExitedTerminalFilter } from "./exited-terminals.js";
 import type { TerminalManager, TerminalsChangedEvent } from "./terminal-manager.js";
 import { applyTerminalSize } from "./terminal-size-ownership.js";
 import {
@@ -89,6 +90,8 @@ export interface TerminalSessionControllerOptions {
   emit: (msg: SessionOutboundMessage) => void;
   hasBinaryChannel: () => boolean;
   supportsChunkedReplay?: (source: object) => boolean;
+  /** Whether this client lists exited terminals. Older apps cannot show them, so they get none. */
+  supportsExitedTerminals?: (source: object) => boolean;
   isPathWithinRoot: (rootPath: string, candidatePath: string) => boolean;
   sessionLogger: pino.Logger;
   isScriptTerminal?: (terminal: TerminalSession) => boolean;
@@ -108,6 +111,9 @@ interface TerminalWorkspaceRef {
   workspaceId: string;
   cwd: string;
 }
+
+/** What a terminal list holds: a running terminal, or one the daemon kept after its program failed. */
+type ListedTerminal = TerminalSession | ExitedTerminal;
 
 export interface TerminalSessionControllerMetrics {
   directorySubscriptionCount: number;
@@ -222,7 +228,7 @@ export class TerminalSessionController {
           `terminal-directory:${terminalSubscriptionKey(msg.cwd, msg.workspaceId)}`,
         );
       case "list_terminals_request":
-        return this.handleListTerminalsRequest(msg);
+        return this.handleListTerminalsRequest(msg, ownership.currentSource);
       case "create_terminal_request":
         return this.handleCreateTerminalRequest(msg, ownership);
       case "subscribe_terminal_request":
@@ -317,7 +323,19 @@ export class TerminalSessionController {
     }
   }
 
-  private toTerminalInfo(terminal: TerminalSession) {
+  private toTerminalInfo(terminal: ListedTerminal) {
+    if ("exit" in terminal) {
+      return {
+        id: terminal.id,
+        name: terminal.name,
+        workspaceId: terminal.workspaceId,
+        ...(terminal.title ? { title: terminal.title } : {}),
+        activity: null,
+        createdAt: terminal.createdAt ?? null,
+        isScript: false,
+        exit: terminal.exit,
+      };
+    }
     const title = terminal.getTitle();
     const activity = terminal.getActivity();
     return {
@@ -398,14 +416,28 @@ export class TerminalSessionController {
       try {
         do {
           subscription.pending = false;
-          const terminals =
+          const source = subscription.owner.source;
+          const terminals: ListedTerminal[] =
             subscription.cwd === undefined
-              ? (await this.getAllTerminalSessions()).filter(
+              ? [
+                  ...(await this.getAllTerminalSessions()),
+                  ...this.listExitedTerminals(source),
+                ].filter(
                   (terminal) =>
                     subscription.workspaceId === undefined ||
                     terminal.workspaceId === subscription.workspaceId,
                 )
-              : await this.getTerminalsForWorkspaceRoot(subscription.cwd, subscription.workspaceId);
+              : [
+                  ...(await this.getTerminalsForWorkspaceRoot(
+                    subscription.cwd,
+                    subscription.workspaceId,
+                  )),
+                  ...(await this.getExitedTerminalsForWorkspaceRoot(
+                    subscription.cwd,
+                    subscription.workspaceId,
+                    source,
+                  )),
+                ];
           if (subscription.owner.signal.aborted) return;
           subscription.owner.emit({
             type: "terminals_changed",
@@ -433,18 +465,27 @@ export class TerminalSessionController {
     return refresh;
   }
 
-  private async handleListTerminalsRequest(msg: ListTerminalsRequest): Promise<void> {
+  private async handleListTerminalsRequest(
+    msg: ListTerminalsRequest,
+    source: object | undefined,
+  ): Promise<void> {
     try {
       if (!this.terminalManager) throw new Error("Terminal manager not available");
-      let terminals: TerminalSession[];
+      let terminals: ListedTerminal[];
       if (msg.workspaceId !== undefined) {
-        terminals = (await this.getAllTerminalSessions()).filter(
-          (terminal) => terminal.workspaceId === msg.workspaceId,
-        );
+        terminals = [
+          ...(await this.getAllTerminalSessions()).filter(
+            (terminal) => terminal.workspaceId === msg.workspaceId,
+          ),
+          ...this.listExitedTerminals(source, { workspaceId: msg.workspaceId }),
+        ];
       } else if (typeof msg.cwd === "string") {
-        terminals = await this.getTerminalsForWorkspaceRoot(msg.cwd);
+        terminals = [
+          ...(await this.getTerminalsForWorkspaceRoot(msg.cwd)),
+          ...(await this.getExitedTerminalsForWorkspaceRoot(msg.cwd, undefined, source)),
+        ];
       } else {
-        terminals = await this.getAllTerminalSessions();
+        terminals = [...(await this.getAllTerminalSessions()), ...this.listExitedTerminals(source)];
       }
       this.emit({
         type: "list_terminals_response",
@@ -531,6 +572,31 @@ export class TerminalSessionController {
     }
 
     return terminals.filter((terminal) =>
+      this.terminalBelongsToRoot(cwd, terminal.cwd, workspaceRoots),
+    );
+  }
+
+  private listExitedTerminals(
+    source: object | undefined,
+    filter?: ExitedTerminalFilter,
+  ): ExitedTerminal[] {
+    if (!source || !this.options.supportsExitedTerminals?.(source)) return [];
+    return this.terminalManager?.getExitedTerminals?.(filter) ?? [];
+  }
+
+  private async getExitedTerminalsForWorkspaceRoot(
+    cwd: string,
+    workspaceId: string | undefined,
+    source: object | undefined,
+  ): Promise<ExitedTerminal[]> {
+    const exited = this.listExitedTerminals(source, {
+      cwd,
+      ...(workspaceId === undefined ? {} : { workspaceId }),
+    });
+    if (exited.length === 0) return exited;
+    const workspaceRoots = await this.listTerminalWorkspaceRoots();
+    if (workspaceRoots.length === 0) return exited;
+    return exited.filter((terminal) =>
       this.terminalBelongsToRoot(cwd, terminal.cwd, workspaceRoots),
     );
   }
