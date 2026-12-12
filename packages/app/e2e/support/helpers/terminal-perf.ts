@@ -208,6 +208,18 @@ export function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * Store the terminal renderer before the app loads. Web terminals draw with the DOM renderer
+ * unless the saved settings ask for WebGL. The script runs on every navigation, so a test that
+ * changes the setting through the UI must not use it.
+ */
+export async function pinTerminalRenderer(page: Page, renderer: "dom" | "webgl"): Promise<void> {
+  await page.addInitScript((terminalRenderer) => {
+    const saved = JSON.parse(localStorage.getItem("@paseo:app-settings") ?? "{}");
+    localStorage.setItem("@paseo:app-settings", JSON.stringify({ ...saved, terminalRenderer }));
+  }, renderer);
+}
+
 /** Observe actual cursor pixels and blink phases through xterm's public render event. */
 export async function expectTerminalCursor(
   page: Page,

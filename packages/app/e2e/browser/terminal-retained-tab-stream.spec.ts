@@ -3,6 +3,7 @@ import { expect, test } from "../support/fixtures";
 import {
   expectTerminalCursor,
   getTerminalBufferText,
+  pinTerminalRenderer,
   waitForTerminalContent,
 } from "../support/helpers/terminal-perf";
 import { TerminalE2EHarness } from "../support/helpers/terminal-dsl";
@@ -109,6 +110,8 @@ test.describe("retained terminal tab streams", () => {
     },
   ]) {
     test(`reattach preserves the ${input.name} cursor`, async ({ page }) => {
+      // The cursor is read from the WebGL canvas, which is opt-in.
+      await pinTerminalRenderer(page, "webgl");
       const terminal = await harness.createTerminal({
         name: "cursor-presentation",
         command: process.execPath,

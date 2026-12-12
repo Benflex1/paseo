@@ -2,6 +2,22 @@
 
 Web and Electron draw terminals with xterm.js. iOS and Android keep an `@xterm/headless` buffer in JS and draw it with the `PaseoTerminal` native view in `packages/app/modules/paseo-terminal`: CoreText on iOS, `Canvas.drawTextRun` on Android. `src/terminal/native-renderer/terminal-frame.ts` turns the visible buffer into frames, and both native views take the same props.
 
+## Web renderer
+
+Web and Electron draw terminals with xterm's DOM renderer. WebGL is opt-in: Settings → Chat & panes → Terminal → Terminal renderer, stored as `terminalRenderer`. Native ignores the setting. `DEFAULT_TERMINAL_RENDERER` in `src/terminal/terminal-renderer.ts` owns the default. `terminal-emulator-runtime.ts` loads the WebGL addon in the frame after `open` when the preference is `webgl`, and swaps the renderer on a live terminal when the setting changes.
+
+The default is DOM because a WebGL terminal can paint nothing while everything the page can observe is healthy. The PTY, the stream and the xterm buffer hold the output, no context-loss event fires, so the addon's fall-back to DOM never runs, and a resize or a tab switch repaints the pane. DOM rows are text the browser lays out itself, so that state does not exist there. These are the ways we know a WebGL terminal ends up empty:
+
+- xterm pauses rendering while its screen element is off screen, and a paused terminal repaints only after an `IntersectionObserver` callback. The addon clears its canvas whenever the canvas resizes and asks for a synchronous redraw, which a paused render service drops ([xterm.js #6239](https://github.com/xtermjs/xterm.js/issues/6239), proposed fix [#6240](https://github.com/xtermjs/xterm.js/pull/6240)). `RetainedPanel` hides terminals with `display: none`, so a hidden terminal that resizes is in this state.
+- Chromium keeps 16 live WebGL contexts and evicts the oldest. The web deck mounts up to three terminals in each of ten retained workspaces, so a long session passes the cap. xterm waits 3 s for a lost context to come back before it fires `onContextLoss`. Firefox 159 had no cap in our probe.
+- A GPU process restart leaves terminals that share a texture atlas empty until reload ([#6257](https://github.com/xtermjs/xterm.js/issues/6257), fixed in [#6352](https://github.com/xtermjs/xterm.js/pull/6352)).
+
+WebGL also floors each cell's width to whole device pixels and DOM does not ([#6015](https://github.com/xtermjs/xterm.js/issues/6015)), so the two draw different grids at a device pixel ratio such as 1.25. Changing renderer refits and forces a refresh for that reason.
+
+None of these produced a persistent blank terminal in headless Chromium 145 or Firefox 159 with software GL at device pixel ratios 1 to 2, so the cause on an affected machine is not established. A real GPU, driver or compositor is still a suspect, and the page cannot observe any of them. DOM removes the failure instead of detecting it. A terminal that is blank under DOM is not a renderer problem: look at stream attach and the first measured size.
+
+Tests that read the WebGL canvas pin it: `terminal-glyph-rendering.browser.test.ts` passes `renderer: "webgl"`, and the cursor specs call `pinTerminalRenderer` from `e2e/support/helpers/terminal-perf.ts`.
+
 ## xterm owns the grid
 
 xterm decides which column every cell occupies. The native views never let text advance move a cell. Each row is shaped once, one run per font face, so Hangul jamo, ligatures, combining marks, conjuncts and fallback fonts see their neighbours. Each shaped cluster is then drawn at its first cell's column, centred in the columns it owns, and scaled down when its glyphs are wider. Cursor, selection, hit-testing and copy all use xterm's columns, so they stay correct whatever the font does.
