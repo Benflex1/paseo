@@ -770,6 +770,17 @@ export const en = {
       fileUploaded: "File uploaded",
       pasteFileFailed: "Failed to paste file: {{reason}}",
       uploadingFile: "Uploading file…",
+      exited: {
+        exitCode: "The process exited with code {{code}}.",
+        signalNamed: "The process was stopped by {{signal}}.",
+        signal: "The process was stopped by signal {{signal}}.",
+        unknown: "The process ended, and its exit status was lost.",
+        description:
+          "This terminal is no longer running. Its last output stays here until you close it.",
+        noOutput: "The process printed nothing.",
+        outputLabel: "Last output",
+        tabSubtitle: "Exited",
+      },
     },
     sheet: {
       openAsTab: "Open as tab",

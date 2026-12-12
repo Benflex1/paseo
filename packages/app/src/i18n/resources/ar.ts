@@ -770,6 +770,16 @@ export const ar: TranslationResources = {
       fileUploaded: "تم رفع الملف",
       pasteFileFailed: "تعذر لصق الملف: {{reason}}",
       uploadingFile: "جارٍ رفع الملف…",
+      exited: {
+        exitCode: "انتهت العملية بالرمز {{code}}.",
+        signalNamed: "أُوقفت العملية بواسطة {{signal}}.",
+        signal: "أُوقفت العملية بواسطة الإشارة {{signal}}.",
+        unknown: "انتهت العملية وفُقدت حالة الخروج.",
+        description: "هذه الطرفية لم تعد تعمل. يبقى آخر ما عرضته هنا إلى أن تغلقها.",
+        noOutput: "لم تطبع العملية أي شيء.",
+        outputLabel: "آخر مخرجات",
+        tabSubtitle: "انتهت",
+      },
     },
     sheet: {
       openAsTab: "فتح كعلامة تبويب",

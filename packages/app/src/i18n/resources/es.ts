@@ -777,6 +777,17 @@ export const es: TranslationResources = {
       fileUploaded: "Archivo subido",
       pasteFileFailed: "No se pudo pegar el archivo: {{reason}}",
       uploadingFile: "Subiendo archivo…",
+      exited: {
+        exitCode: "El proceso terminó con el código {{code}}.",
+        signalNamed: "El proceso se detuvo por {{signal}}.",
+        signal: "El proceso se detuvo por la señal {{signal}}.",
+        unknown: "El proceso terminó y se perdió su estado de salida.",
+        description:
+          "Este terminal ya no se está ejecutando. Su última salida permanece aquí hasta que lo cierres.",
+        noOutput: "El proceso no imprimió nada.",
+        outputLabel: "Última salida",
+        tabSubtitle: "Finalizado",
+      },
     },
     sheet: {
       openAsTab: "Abrir como pestaña",

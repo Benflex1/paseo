@@ -2,10 +2,12 @@ import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import Terminal from "lucide-react-native/icons/terminal";
+import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { Text, View } from "react-native";
 import invariant from "tiny-invariant";
 import type { ListTerminalsResponse } from "@getpaseo/protocol/messages";
 import { deriveTerminalActivityStatusBucket } from "@getpaseo/protocol/terminal-activity";
+import { TerminalExitedView, terminalExitMessage } from "@/components/terminal-exited-view";
 import { openUrlInWorkspaceBrowser } from "@/desktop/browser/open-url-in-workspace";
 import { usePaneContext, usePaneFocus } from "@/panels/pane-context";
 import { createLazyPanel } from "@/panels/lazy-panel";
@@ -36,19 +38,20 @@ const CENTERED_PADDED_STYLE = {
   padding: 16,
 } as const;
 
-function useTerminalPanelDescriptor(
-  target: { kind: "terminal"; terminalId: string },
-  context: { serverId: string; workspaceId: string },
-): PanelDescriptor {
-  const { t } = useTranslation();
-  const client = useSessionStore((state) => state.sessions[context.serverId]?.client ?? null);
-  const workspaceDirectory = useWorkspaceDirectory(context.serverId, context.workspaceId);
+/** The host's entry for one terminal, from the same list its tabs are reconciled against. */
+function useTerminalListEntry(input: {
+  serverId: string;
+  workspaceId: string;
+  terminalId: string;
+}) {
+  const client = useSessionStore((state) => state.sessions[input.serverId]?.client ?? null);
+  const workspaceDirectory = useWorkspaceDirectory(input.serverId, input.workspaceId);
   const terminalsQuery = useQuery(
     {
       queryKey: buildTerminalsQueryKey(
-        context.serverId,
+        input.serverId,
         workspaceDirectory,
-        context.workspaceId || null,
+        input.workspaceId || null,
       ),
       enabled: Boolean(client && workspaceDirectory),
       queryFn: async (): Promise<ListTerminalsPayload> => {
@@ -56,7 +59,7 @@ function useTerminalPanelDescriptor(
           throw new Error("Workspace directory not found");
         }
         return client.listTerminals(workspaceDirectory, undefined, {
-          workspaceId: context.workspaceId || undefined,
+          workspaceId: input.workspaceId || undefined,
         });
       },
       staleTime: 5_000,
@@ -64,21 +67,43 @@ function useTerminalPanelDescriptor(
     queryClient,
   );
   const terminal =
-    terminalsQuery.data?.terminals.find((entry) => entry.id === target.terminalId) ?? null;
+    terminalsQuery.data?.terminals.find((entry) => entry.id === input.terminalId) ?? null;
+  return { terminal, isPending: terminalsQuery.isPending };
+}
+
+function useTerminalPanelDescriptor(
+  target: { kind: "terminal"; terminalId: string },
+  context: { serverId: string; workspaceId: string },
+): PanelDescriptor {
+  const { t } = useTranslation();
+  const { terminal, isPending } = useTerminalListEntry({
+    serverId: context.serverId,
+    workspaceId: context.workspaceId,
+    terminalId: target.terminalId,
+  });
   const label = terminalTabLabel(terminal, t("workspace.tabs.fallback.terminal"));
+  const exit = terminal?.exit ?? null;
 
   return {
     label,
-    subtitle: t("workspace.tabs.fallback.terminal"),
-    tooltip: label,
-    titleState: terminalsQuery.isPending ? "loading" : "ready",
-    icon: Terminal,
+    subtitle: exit
+      ? t("workspace.terminal.exited.tabSubtitle")
+      : t("workspace.tabs.fallback.terminal"),
+    tooltip: exit ? `${label}: ${terminalExitMessage(t, exit)}` : label,
+    titleState: isPending ? "loading" : "ready",
+    icon: exit ? TriangleAlert : Terminal,
     statusBucket: deriveTerminalActivityStatusBucket(terminal?.activity),
   };
 }
 
 function TerminalPanel() {
-  const { serverId, workspaceId, target, openFileInWorkspace } = usePaneContext();
+  const { serverId, workspaceId, target, openFileInWorkspace, closeCurrentTab } = usePaneContext();
+  invariant(target.kind === "terminal", "TerminalPanel requires terminal target");
+  const { terminal } = useTerminalListEntry({
+    serverId,
+    workspaceId,
+    terminalId: target.terminalId,
+  });
   const { isWorkspaceFocused, isPaneFocused } = usePaneFocus();
   const workspaceFields = useWorkspaceFields(serverId, workspaceId, (w) => ({
     workspaceDirectory: w.workspaceDirectory,
@@ -98,7 +123,6 @@ function TerminalPanel() {
     (url: string) => openUrlInWorkspaceBrowser({ serverId, workspaceId, url }),
     [serverId, workspaceId],
   );
-  invariant(target.kind === "terminal", "TerminalPanel requires terminal target");
 
   if (!workspaceDirectory) {
     return (
@@ -106,6 +130,11 @@ function TerminalPanel() {
         <Text>Workspace directory not found.</Text>
       </View>
     );
+  }
+
+  // The program is gone and the host kept what it printed. There is nothing to attach to.
+  if (terminal?.exit) {
+    return <TerminalExitedView exit={terminal.exit} onClose={closeCurrentTab} />;
   }
 
   return (

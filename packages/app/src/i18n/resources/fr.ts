@@ -777,6 +777,17 @@ export const fr: TranslationResources = {
       fileUploaded: "Fichier envoyé",
       pasteFileFailed: "Impossible de coller le fichier : {{reason}}",
       uploadingFile: "Envoi du fichier…",
+      exited: {
+        exitCode: "Le processus s’est terminé avec le code {{code}}.",
+        signalNamed: "Le processus a été arrêté par {{signal}}.",
+        signal: "Le processus a été arrêté par le signal {{signal}}.",
+        unknown: "Le processus s’est terminé et son statut de sortie est perdu.",
+        description:
+          "Ce terminal ne s’exécute plus. Sa dernière sortie reste ici jusqu’à ce que vous le fermiez.",
+        noOutput: "Le processus n’a rien affiché.",
+        outputLabel: "Dernière sortie",
+        tabSubtitle: "Terminé",
+      },
     },
     sheet: {
       openAsTab: "Ouvrir dans un onglet",

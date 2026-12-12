@@ -205,6 +205,15 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     }
   }
 
+  /** A terminal whose program already ended has nothing running to lose by closing it. */
+  function hasTerminalExited(serverId: string, terminalId: string): boolean {
+    return ports.queryClient
+      .getQueriesData<ListTerminalsPayload>({ queryKey: buildHostTerminalsQueryKey(serverId) })
+      .some(([, payload]) =>
+        payload?.terminals.some((terminal) => terminal.id === terminalId && terminal.exit),
+      );
+  }
+
   async function closeTerminalTab(input: {
     workspaceKey: string;
     serverId: string;
@@ -212,13 +221,15 @@ export function createWorkspaceTabClose(ports: WorkspaceTabClosePorts) {
     terminalId: string;
   }): Promise<boolean> {
     const { workspaceKey, serverId, tabId, terminalId } = input;
-    const confirmed = await ports.confirm({
-      title: i18n.t("workspace.tabs.confirmations.closeTerminalTitle"),
-      message: i18n.t("workspace.tabs.confirmations.closeTerminalMessage"),
-      confirmLabel: i18n.t("workspace.tabs.confirmations.close"),
-      cancelLabel: i18n.t("workspace.tabs.confirmations.cancel"),
-      destructive: true,
-    });
+    const confirmed =
+      hasTerminalExited(serverId, terminalId) ||
+      (await ports.confirm({
+        title: i18n.t("workspace.tabs.confirmations.closeTerminalTitle"),
+        message: i18n.t("workspace.tabs.confirmations.closeTerminalMessage"),
+        confirmLabel: i18n.t("workspace.tabs.confirmations.close"),
+        cancelLabel: i18n.t("workspace.tabs.confirmations.cancel"),
+        destructive: true,
+      }));
     if (!confirmed) {
       return false;
     }

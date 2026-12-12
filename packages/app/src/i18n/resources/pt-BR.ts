@@ -776,6 +776,17 @@ export const ptBR: TranslationResources = {
       fileUploaded: "Arquivo enviado",
       pasteFileFailed: "Falha ao colar o arquivo: {{reason}}",
       uploadingFile: "Enviando arquivo…",
+      exited: {
+        exitCode: "O processo terminou com o código {{code}}.",
+        signalNamed: "O processo foi interrompido por {{signal}}.",
+        signal: "O processo foi interrompido pelo sinal {{signal}}.",
+        unknown: "O processo terminou e o status de saída foi perdido.",
+        description:
+          "Este terminal não está mais em execução. A última saída fica aqui até você fechá-lo.",
+        noOutput: "O processo não exibiu nada.",
+        outputLabel: "Última saída",
+        tabSubtitle: "Encerrado",
+      },
     },
     sheet: {
       openAsTab: "Abrir como aba",

@@ -316,6 +316,32 @@ describe("closing a terminal tab", () => {
     expect(queryClient.getQueryData(TERMINALS_KEY)).toEqual({ terminals: [{ id: "t2" }] });
   });
 
+  it("closes a terminal whose program already exited without asking", async () => {
+    const { closeTab, dialog, daemon, queryClient } = setup();
+    queryClient.setQueryData(TERMINALS_KEY, {
+      terminals: [
+        {
+          id: "t1",
+          exit: {
+            exitCode: 1,
+            signal: null,
+            lastOutputLines: [],
+            exitedAt: "2026-01-01T00:00:00Z",
+          },
+        },
+        { id: "t2" },
+      ],
+    });
+    const tabId = open({ kind: "terminal", terminalId: "t1" });
+
+    await expect(closeTab(WORKSPACE_KEY, tabId)).resolves.toBe(true);
+
+    expect(dialog.prompts).toEqual([]);
+    expect(openTabIds()).not.toContain(tabId);
+    expect(daemon.requests).toEqual([["killTerminal", "t1"]]);
+    expect(queryClient.getQueryData(TERMINALS_KEY)).toEqual({ terminals: [{ id: "t2" }] });
+  });
+
   it("keeps the tab and the terminal when cancelled", async () => {
     const { closeTab, dialog, daemon, queryClient } = setup();
     const tabId = openTerminal(queryClient);

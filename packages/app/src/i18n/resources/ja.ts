@@ -777,6 +777,17 @@ export const ja: TranslationResources = {
       fileUploaded: "ファイルをアップロードしました",
       pasteFileFailed: "ファイルを貼り付けられませんでした: {{reason}}",
       uploadingFile: "ファイルをアップロード中…",
+      exited: {
+        exitCode: "プロセスはコード {{code}} で終了しました。",
+        signalNamed: "プロセスは {{signal}} によって停止されました。",
+        signal: "プロセスはシグナル {{signal}} によって停止されました。",
+        unknown: "プロセスは終了しましたが、終了ステータスは失われました。",
+        description:
+          "このターミナルはすでに実行されていません。閉じるまで、最後の出力がここに残ります。",
+        noOutput: "プロセスは何も出力しませんでした。",
+        outputLabel: "最後の出力",
+        tabSubtitle: "終了",
+      },
     },
     sheet: {
       openAsTab: "タブで開く",

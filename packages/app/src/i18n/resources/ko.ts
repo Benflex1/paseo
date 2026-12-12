@@ -772,6 +772,17 @@ export const ko: TranslationResources = {
       fileUploaded: "파일을 업로드했습니다",
       pasteFileFailed: "파일을 붙여넣지 못했습니다: {{reason}}",
       uploadingFile: "파일 업로드 중…",
+      exited: {
+        exitCode: "프로세스가 코드 {{code}}(으)로 종료되었습니다.",
+        signalNamed: "프로세스가 {{signal}}에 의해 중지되었습니다.",
+        signal: "프로세스가 시그널 {{signal}}에 의해 중지되었습니다.",
+        unknown: "프로세스가 종료되었지만 종료 상태를 확인할 수 없습니다.",
+        description:
+          "이 터미널은 더 이상 실행되지 않습니다. 닫을 때까지 마지막 출력이 여기에 남아 있습니다.",
+        noOutput: "프로세스가 아무것도 출력하지 않았습니다.",
+        outputLabel: "마지막 출력",
+        tabSubtitle: "종료됨",
+      },
     },
     sheet: {
       openAsTab: "탭으로 열기",

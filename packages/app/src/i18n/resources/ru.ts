@@ -779,6 +779,17 @@ export const ru: TranslationResources = {
       fileUploaded: "Файл загружен",
       pasteFileFailed: "Не удалось вставить файл: {{reason}}",
       uploadingFile: "Загрузка файла…",
+      exited: {
+        exitCode: "Процесс завершился с кодом {{code}}.",
+        signalNamed: "Процесс остановлен сигналом {{signal}}.",
+        signal: "Процесс остановлен сигналом {{signal}}.",
+        unknown: "Процесс завершился, статус выхода потерян.",
+        description:
+          "Этот терминал больше не запущен. Его последний вывод останется здесь, пока вы его не закроете.",
+        noOutput: "Процесс ничего не вывел.",
+        outputLabel: "Последний вывод",
+        tabSubtitle: "Завершён",
+      },
     },
     sheet: {
       openAsTab: "Открыть во вкладке",

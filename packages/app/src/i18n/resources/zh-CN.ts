@@ -768,6 +768,16 @@ export const zhCN: TranslationResources = {
       fileUploaded: "文件已上传",
       pasteFileFailed: "无法粘贴文件：{{reason}}",
       uploadingFile: "正在上传文件…",
+      exited: {
+        exitCode: "进程已退出，退出码为 {{code}}。",
+        signalNamed: "进程被 {{signal}} 终止。",
+        signal: "进程被信号 {{signal}} 终止。",
+        unknown: "进程已结束，但退出状态已丢失。",
+        description: "此终端已不再运行。其最后的输出会保留在这里，直到你关闭它。",
+        noOutput: "进程没有输出任何内容。",
+        outputLabel: "最后的输出",
+        tabSubtitle: "已退出",
+      },
     },
     sheet: {
       openAsTab: "作为标签页打开",
