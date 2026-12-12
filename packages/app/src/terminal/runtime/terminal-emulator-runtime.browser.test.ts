@@ -2,16 +2,24 @@ import { page, userEvent } from "@vitest/browser/context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TerminalInputModeState } from "@getpaseo/protocol/terminal-input-mode";
 import type { TerminalFile } from "../file-paste";
+import type { TerminalRenderer } from "../terminal-renderer";
 import {
   encodeTerminalOutput,
   TerminalEmulatorRuntime,
   type TerminalClipboard,
 } from "./terminal-emulator-runtime";
 
+const webglAddons = vi.hoisted(() => ({ created: 0, disposed: 0 }));
+
 vi.mock("@xterm/addon-webgl", () => ({
   WebglAddon: class WebglAddon {
+    constructor() {
+      webglAddons.created += 1;
+    }
     activate(): void {}
-    dispose(): void {}
+    dispose(): void {
+      webglAddons.disposed += 1;
+    }
     onContextLoss(): void {}
   },
 }));
@@ -113,6 +121,7 @@ interface CreateTerminalHostInput {
   height: number;
   scrollback?: number;
   isMac?: boolean;
+  renderer?: TerminalRenderer;
 }
 
 /** Text typed into xterm's textarea, as the browser reports a typed character. */
@@ -192,6 +201,7 @@ function createTerminalHost(input: CreateTerminalHostInput): MountedTerminal {
       foreground: "#e6e6e6",
       cursor: "#e6e6e6",
     },
+    ...(input.renderer ? { renderer: input.renderer } : {}),
   });
 
   const mounted = {
@@ -317,6 +327,9 @@ afterEach(() => {
     mounted.runtime.unmount();
     mounted.root.remove();
   }
+  // Unmounting disposes a loaded WebGL addon, so reset after it.
+  webglAddons.created = 0;
+  webglAddons.disposed = 0;
 });
 
 describe("terminal emulator runtime in a real browser", () => {
@@ -861,6 +874,58 @@ describe("terminal emulator runtime in a real browser", () => {
 
     expect(mounted.openedUrls).toEqual(["https://example.com/plain", "https://example.com/osc8"]);
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("terminal renderer", () => {
+  it("draws with the DOM renderer unless WebGL is asked for", async () => {
+    await page.viewport(900, 600);
+    const mounted = createTerminalHost({ width: 720, height: 360 });
+
+    await waitFor({ predicate: () => mounted.sizes.length > 0 });
+    await nextFrame();
+    await nextFrame();
+
+    expect(webglAddons.created).toBe(0);
+    expect(mounted.host.querySelector(".xterm-rows")).not.toBeNull();
+  });
+
+  it("loads the WebGL addon when the renderer is webgl", async () => {
+    await page.viewport(900, 600);
+    createTerminalHost({ width: 720, height: 360, renderer: "webgl" });
+
+    await waitFor({ predicate: () => webglAddons.created === 1 });
+    expect(webglAddons.disposed).toBe(0);
+  });
+
+  it("switches a live terminal between renderers", async () => {
+    await page.viewport(900, 600);
+    const mounted = createTerminalHost({ width: 720, height: 360 });
+    await waitFor({ predicate: () => mounted.sizes.length > 0 });
+    await nextFrame();
+    await nextFrame();
+    expect(webglAddons.created).toBe(0);
+
+    mounted.runtime.setRenderer({ renderer: "webgl" });
+    expect(webglAddons.created).toBe(1);
+
+    mounted.runtime.setRenderer({ renderer: "webgl" });
+    expect(webglAddons.created).toBe(1);
+
+    mounted.runtime.setRenderer({ renderer: "dom" });
+    expect(webglAddons.disposed).toBe(1);
+    expect(webglAddons.created).toBe(1);
+  });
+
+  it("uses the preference that is current when the first frame loads the renderer", async () => {
+    await page.viewport(900, 600);
+    const mounted = createTerminalHost({ width: 720, height: 360 });
+
+    mounted.runtime.setRenderer({ renderer: "webgl" });
+    await waitFor({ predicate: () => webglAddons.created === 1 });
+    await nextFrame();
+
+    expect(webglAddons.created).toBe(1);
   });
 });
 

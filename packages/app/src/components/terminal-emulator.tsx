@@ -29,6 +29,7 @@ import {
 import { encodeTerminalPaste } from "../terminal/runtime/terminal-paste";
 import type { TerminalFile } from "../terminal/file-paste";
 import type { TerminalCharacterWidths } from "../terminal/character-widths";
+import { DEFAULT_TERMINAL_RENDERER, type TerminalRenderer } from "../terminal/terminal-renderer";
 import type {
   TerminalLocalFileLinkSource,
   TerminalLocalFileLinkTarget,
@@ -108,6 +109,7 @@ interface TerminalEmulatorProps {
   testId?: string;
   xtermTheme?: ITheme;
   scrollbackLines: number;
+  renderer?: TerminalRenderer;
   fontFamily?: string;
   fontSize?: number;
   keyboardInset?: number;
@@ -164,6 +166,7 @@ export default function TerminalEmulator({
     cursor: "#e6e6e6",
   },
   scrollbackLines,
+  renderer = DEFAULT_TERMINAL_RENDERER,
   characterWidths,
   fontFamily,
   fontSize,
@@ -195,6 +198,8 @@ export default function TerminalEmulator({
   const fontSizeRef = useRef(fontSize);
   const scrollbackLinesRef = useRef(scrollbackLines);
   scrollbackLinesRef.current = scrollbackLines;
+  const rendererRef = useRef(renderer);
+  rendererRef.current = renderer;
   const characterWidthsRef = useRef(characterWidths);
   characterWidthsRef.current = characterWidths;
   fontFamilyRef.current = fontFamily;
@@ -344,6 +349,10 @@ export default function TerminalEmulator({
   }, [scrollbackLines]);
 
   useEffect(() => {
+    runtimeRef.current?.setRenderer({ renderer });
+  }, [renderer]);
+
+  useEffect(() => {
     runtimeRef.current?.setCharacterWidths({ widths: characterWidths });
   }, [characterWidths]);
 
@@ -486,6 +495,7 @@ export default function TerminalEmulator({
       theme: mountedThemeRef.current,
       fontFamily: fontFamilyRef.current,
       fontSize: fontSizeRef.current,
+      renderer: rendererRef.current,
     });
 
     return () => {

@@ -9,6 +9,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { LigaturesAddon } from "@xterm/addon-ligatures/lib/addon-ligatures.mjs";
 import { Terminal, type ITheme, type IMarker } from "@xterm/xterm";
 import type { TerminalCharacterWidths } from "../character-widths";
+import { DEFAULT_TERMINAL_RENDERER, type TerminalRenderer } from "../terminal-renderer";
 import {
   type TerminalInputModeState,
   TerminalInputModeTracker,
@@ -59,6 +60,8 @@ export interface TerminalEmulatorRuntimeMountInput {
   theme: ITheme;
   fontFamily?: string;
   fontSize?: number;
+  /** Defaults to the DOM renderer; see terminal-renderer.ts. */
+  renderer?: TerminalRenderer;
 }
 
 export interface TerminalEmulatorRuntimeCallbacks {
@@ -303,6 +306,7 @@ export class TerminalEmulatorRuntime {
 
   private replayResize: TerminalResizeRequest | null = null;
   private fitAndEmitResize: ((input?: TerminalResizeRequest) => void) | null = null;
+  private applyRenderer: ((renderer: TerminalRenderer) => void) | null = null;
   private lastSize: { rows: number; cols: number } | null = null;
   private cleanup: (() => void) | null = null;
   private outputOperations: TerminalOutputOperation[] = [];
@@ -673,15 +677,20 @@ export class TerminalEmulatorRuntime {
     };
     registerProtocolQuerySuppression();
 
-    let webglAddonRaf: number | null = requestAnimationFrame(() => {
-      webglAddonRaf = null;
+    // xterm draws with its DOM renderer until the WebGL addon replaces it. The addon loads in a
+    // frame after open so the first measured fit does not wait on GL context creation.
+    let rendererPreference: TerminalRenderer = input.renderer ?? DEFAULT_TERMINAL_RENDERER;
+    const loadRenderer = (): void => {
       try {
         disposeWebglRenderer();
-        webglAddon = new WebglAddon();
-        webglAddon.onContextLoss(() => {
-          disposeWebglRenderer();
-        });
-        terminal.loadAddon(webglAddon);
+        disposeImageAddon();
+        if (rendererPreference === "webgl") {
+          webglAddon = new WebglAddon();
+          webglAddon.onContextLoss(() => {
+            disposeWebglRenderer();
+          });
+          terminal.loadAddon(webglAddon);
+        }
         imageAddon = new ImageAddon();
         terminal.loadAddon(imageAddon);
         registerProtocolQuerySuppression();
@@ -689,7 +698,21 @@ export class TerminalEmulatorRuntime {
       } catch {
         disposeWebglRenderer();
       }
+    };
+    let webglAddonRaf: number | null = requestAnimationFrame(() => {
+      webglAddonRaf = null;
+      loadRenderer();
     });
+    this.applyRenderer = (next) => {
+      if (next === rendererPreference) {
+        return;
+      }
+      rendererPreference = next;
+      // The first load is still queued and will read the new preference.
+      if (webglAddonRaf === null) {
+        loadRenderer();
+      }
+    };
 
     const restoreDocumentStyles = this.applyDocumentBoundsStyles({
       root: input.root,
@@ -1044,6 +1067,10 @@ export class TerminalEmulatorRuntime {
     this.refreshVisibleRows();
   }
 
+  setRenderer(input: { renderer: TerminalRenderer }): void {
+    this.applyRenderer?.(input.renderer);
+  }
+
   setScrollback(input: { lines: number }): void {
     const terminal = this.terminal;
     if (!terminal) {
@@ -1162,6 +1189,7 @@ export class TerminalEmulatorRuntime {
     this.findResult = { resultIndex: -1, resultCount: 0 };
     this.fitAddon = null;
     this.fitAndEmitResize = null;
+    this.applyRenderer = null;
     this.lastSize = null;
     this.themeBackgroundElements = [];
     this.suppressInput = false;

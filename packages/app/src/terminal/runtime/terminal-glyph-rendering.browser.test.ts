@@ -42,6 +42,7 @@ function mountTerminal(left: number): TerminalView {
     fontFamily: "monospace",
     fontSize: 16,
     theme: { background: "#101010", foreground: "#eeeeee", cursor: "#eeeeee" },
+    renderer: "webgl",
   });
   const terminal = window.__paseoTerminal;
   if (!terminal) throw new Error("Terminal did not mount");

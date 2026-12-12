@@ -480,6 +480,19 @@ describe("loadAppSettingsFromStorage", () => {
     expect(result.terminalScrollbackLines).toBe(1_000_000);
   });
 
+  it("draws web terminals with the DOM renderer unless the app setting says WebGL", async () => {
+    const load = (stored: Record<string, unknown>) =>
+      loadAppSettingsFromStorage(
+        makeDeps({
+          storage: createInMemoryKeyValueStorage({ [APP_SETTINGS_KEY]: JSON.stringify(stored) }),
+        }),
+      );
+
+    expect((await load({})).terminalRenderer).toBe("dom");
+    expect((await load({ terminalRenderer: "webgl" })).terminalRenderer).toBe("webgl");
+    expect((await load({ terminalRenderer: "canvas" })).terminalRenderer).toBe("dom");
+  });
+
   it("migrates the legacy theme key into the new settings object", async () => {
     const deps = makeDeps({
       storage: createInMemoryKeyValueStorage({

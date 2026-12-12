@@ -13,6 +13,7 @@ import type {
 import type { TerminalClipboardWriter } from "../terminal/native-renderer/terminal-selection";
 import type { TerminalFile } from "../terminal/file-paste";
 import type { TerminalCharacterWidths } from "../terminal/character-widths";
+import type { TerminalRenderer } from "../terminal/terminal-renderer";
 import type { PendingTerminalModifiers } from "../utils/terminal-keys";
 import type { TerminalRendererReadyChange } from "../utils/terminal-renderer-readiness";
 
@@ -37,6 +38,8 @@ export interface TerminalEmulatorProps {
   testId?: string;
   xtermTheme?: ITheme;
   scrollbackLines: number;
+  /** Web only: native terminals draw their own grid. */
+  renderer?: TerminalRenderer;
   fontFamily?: string;
   fontSize?: number;
   keyboardInset?: number;
