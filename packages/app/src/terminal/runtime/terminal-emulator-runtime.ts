@@ -9,6 +9,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { LigaturesAddon } from "@xterm/addon-ligatures/lib/addon-ligatures.mjs";
 import { Terminal, type ITheme, type IMarker } from "@xterm/xterm";
 import type { TerminalCharacterWidths } from "../character-widths";
+import { shouldUseWebglRenderer } from "./webgl-renderer-policy";
 import {
   type TerminalInputModeState,
   TerminalInputModeTracker,
@@ -677,11 +678,13 @@ export class TerminalEmulatorRuntime {
       webglAddonRaf = null;
       try {
         disposeWebglRenderer();
-        webglAddon = new WebglAddon();
-        webglAddon.onContextLoss(() => {
-          disposeWebglRenderer();
-        });
-        terminal.loadAddon(webglAddon);
+        if (shouldUseWebglRenderer(window.devicePixelRatio)) {
+          webglAddon = new WebglAddon();
+          webglAddon.onContextLoss(() => {
+            disposeWebglRenderer();
+          });
+          terminal.loadAddon(webglAddon);
+        }
         imageAddon = new ImageAddon();
         terminal.loadAddon(imageAddon);
         registerProtocolQuerySuppression();

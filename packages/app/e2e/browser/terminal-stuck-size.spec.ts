@@ -263,4 +263,19 @@ test.describe("terminal PTY size claim under lost window focus", () => {
       await waitForTerminalMarker(page, marker);
     });
   });
+
+  // xterm's WebGL renderer paints nothing at fractional device pixel ratios on
+  // some browsers, leaving the pane blank while the buffer has the prompt. The
+  // pane must keep the DOM renderer there instead.
+  test.describe("fractional device pixel ratio", () => {
+    test.use({ deviceScaleFactor: 1.25 });
+
+    test("paints the shell prompt instead of a blank WebGL canvas", async ({ page }) => {
+      await page.goto(buildHostWorkspaceRoute(getServerId(), harness.workspaceId));
+      await createTerminalViaMenu(page);
+
+      await expect(page.locator(".xterm-rows > div").first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator(".xterm-rows")).toContainText(/[$#]/);
+    });
+  });
 });
